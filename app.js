@@ -68,7 +68,7 @@ function toast(msg, ms = 2600){
   clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms);
 }
 const fmt = sec => { sec = Math.max(0, sec | 0); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
-function mostrar(id){ ['inicio', 'enlace', 'estudio', 'visor'].forEach(p => $(p).hidden = p !== id); }
+function mostrar(id){ ['inicio', 'enlace', 'estudio', 'visor', 'editor'].forEach(p => $(p).hidden = p !== id); }
 const enEstudio = () => !$('estudio').hidden;
 
 // Imagen o video guardado (logo, fondos): se carga desde un Blob
@@ -106,6 +106,10 @@ async function abrirCamara(){
   }
   if (!enEstudio()){ st.getTracks().forEach(t => t.stop()); return; }
   s.camStream = st; cam.srcObject = st;
+  // Si el celular corta la cámara (llamada, otra app), se vuelve a abrir sola
+  st.getTracks().forEach(t => t.addEventListener('ended', () => {
+    if (s.camStream === st && enEstudio() && !document.hidden) setTimeout(() => { if (s.camStream === st) abrirCamara().catch(() => {}); }, 400);
+  }));
   try { await cam.play(); } catch (e){}
   conectarMic();
   actualizar();
@@ -140,7 +144,14 @@ function conectarMic(){
     a.micSrc.connect(a.micGain);
   }
 }
-async function despertarAudio(){ const a = audioBase(); if (a.ac.state === 'suspended') await a.ac.resume().catch(() => {}); }
+// iPhone deja el audio "suspendido" o "interrumpido" al salir de la app, con una llamada o al bloquear la
+// pantalla. Mientras no se reactiva, el video no avanza (por eso a veces había que cerrar toda la app).
+async function despertarAudio(){
+  const a = audioBase();
+  if (a.ac.state !== 'running'){ try { await Promise.race([a.ac.resume(), new Promise(ok => setTimeout(ok, 800))]); } catch (e){} }
+}
+// Cualquier toque reactiva el audio si quedó dormido
+document.addEventListener('pointerdown', () => { if (s.audio && s.audio.ac.state !== 'running') s.audio.ac.resume().catch(() => {}); }, true);
 
 // La pantalla no se apaga mientras estás en el estudio
 async function pantallaEncendida(si){
@@ -474,12 +485,39 @@ cv.addEventListener('pointercancel', soltar);
 
 /* ---------------- Video que comentas ---------------- */
 function cargarVideo(f){
-  if (vid.src) URL.revokeObjectURL(vid.src);
-  vid.src = URL.createObjectURL(f);
+  s.vidBlob = f;
+  ponerFuente();
   s.hasVideo = true; s.ended = false; s.solo = false; s.vT = { z: 1, x: 0, y: 0 }; ocultarFin();
   audioBase();
-  vid.onloadedmetadata = () => { vid.currentTime = 0.01; };
   actualizar();
+}
+// Pone (o vuelve a poner) el archivo en el reproductor. Si el celular lo "pierde", se recarga sin cerrar la app.
+function ponerFuente(){
+  if (vid.src) URL.revokeObjectURL(vid.src);
+  vid.src = URL.createObjectURL(s.vidBlob);
+  vid.onloadedmetadata = () => { if (vid.currentTime < 0.01) vid.currentTime = 0.01; };
+  vid.load();
+}
+function listoPara(ev, ms){
+  return new Promise(ok => {
+    const f = () => { clearTimeout(t); vid.removeEventListener(ev, f); ok(); };
+    const t = setTimeout(f, ms); vid.addEventListener(ev, f);
+  });
+}
+async function recargarVideo(){
+  if (!s.vidBlob) return;
+  const t = vid.currentTime || 0;
+  ponerFuente();
+  await listoPara('loadeddata', 3000);
+  if (t > 0.05){ vid.currentTime = t; await listoPara('seeked', 1500); }
+}
+// Reproduce aunque el celular se haya trabado: reactiva el audio, reintenta y, si hace falta, recarga el video
+async function reproducir(){
+  await despertarAudio();
+  try { await vid.play(); return true; } catch (e){}
+  try { await new Promise(ok => setTimeout(ok, 120)); await vid.play(); return true; } catch (e){}
+  try { await recargarVideo(); await vid.play(); return true; } catch (e){}
+  return false;
 }
 $('archivo').onchange = e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -494,7 +532,7 @@ function quitarVideo(){
   vid.pause();
   if (vid.src) URL.revokeObjectURL(vid.src);
   vid.removeAttribute('src'); vid.load();
-  s.hasVideo = false; s.ended = false; s.solo = false;
+  s.hasVideo = false; s.ended = false; s.solo = false; s.vidBlob = null;
   actualizar();
 }
 $('quitar').onclick = () => {
@@ -502,54 +540,85 @@ $('quitar').onclick = () => {
   quitarVideo(); toast('Video quitado. Toca Video para elegir otro.');
 };
 
+let alternando = false;
 async function alternarVideo(){
-  if (!s.hasVideo) return;
-  await despertarAudio();
-  if (vid.paused || vid.ended){
-    if (vid.ended || s.ended){ irA(0); s.ended = false; }
-    s.solo = false;
-    try { await vid.play(); } catch (e){ toast('No se pudo reproducir este video.'); }
-  } else {
-    vid.pause();
-    s.solo = A.pausa === 'completa';
-  }
-  actualizar();
+  if (!s.hasVideo || alternando) return;
+  alternando = true;
+  try {
+    if (vid.paused || vid.ended){
+      // Si ya terminó (o quedó pegado al final), vuelve a empezar desde el principio
+      if (vid.ended || s.ended || (vid.duration && vid.currentTime >= vid.duration - 0.25)){ await alInicio(); }
+      s.ended = false; s.solo = false;
+      if (!await reproducir()) toast('No se pudo reproducir este video. Vuelve a elegirlo.');
+    } else {
+      vid.pause();
+      s.solo = A.pausa === 'completa';
+    }
+  } finally { alternando = false; actualizar(); }
 }
 $('play').onclick = alternarVideo;
+// Lleva el video al principio y espera a que esté listo
+async function alInicio(){
+  pendiente = null;
+  if (vid.currentTime < 0.05 && !vid.seeking) return;
+  const listo = listoPara('seeked', 1200);
+  vid.currentTime = 0;
+  barra.value = 0; $('tAct').textContent = fmt(0); ultimoSeg = 0;
+  await listo;
+}
 $('solo').onclick = () => {
   if (!s.hasVideo || !vid.paused || s.ended) return;
   s.solo = !s.solo; actualizar();
 };
 
-// Ir a un momento del video. Si el celular todavía está buscando, se guarda el pedido y se hace al terminar:
+// Ir a un momento del video.
+// Botones (inicio, −5 s, +5 s): van directo, siempre, aunque el celular siga buscando el punto anterior.
+// Barra arrastrada: si el celular todavía está buscando, se guarda solo el último pedido y se hace al terminar,
 // así la barra responde al instante en vez de amontonar búsquedas.
 let buscando = false, pendiente = null, buscandoT = null;
-function irA(t, rapido){
-  if (!s.hasVideo || !vid.duration) return;
+function irA(t, arrastre){
+  if (!s.hasVideo) return;
+  if (!vid.duration){ vid.addEventListener('loadedmetadata', () => irA(t), { once: true }); return; }
   t = limitar(t, 0, Math.max(0, vid.duration - 0.05));
   if (s.ended){ s.ended = false; actualizar(); }
   $('tAct').textContent = fmt(t); ultimoSeg = t | 0;
-  if (buscando){ pendiente = { t, rapido }; return; }
+  if (!arrastrandoBarra) barra.value = Math.round(t / vid.duration * 1000);
+  if (!arrastre){ pendiente = null; vid.currentTime = t; return; }
+  if (buscando){ pendiente = t; return; }
   buscando = true;
-  clearTimeout(buscandoT); buscandoT = setTimeout(finBusqueda, 1500);   // por si el celular nunca avisa
-  if (rapido && vid.fastSeek) vid.fastSeek(t); else vid.currentTime = t;
+  clearTimeout(buscandoT); buscandoT = setTimeout(finBusqueda, 1200);   // por si el celular nunca avisa
+  if (vid.fastSeek) vid.fastSeek(t); else vid.currentTime = t;
 }
 function finBusqueda(){
   buscando = false; clearTimeout(buscandoT);
-  if (pendiente){ const p = pendiente; pendiente = null; irA(p.t, p.rapido); }
+  if (pendiente !== null){ const p = pendiente; pendiente = null; irA(p, true); }
 }
 vid.addEventListener('seeked', finBusqueda);
+// Salto relativo (−5 s / +5 s). Si el video ya había terminado y estaba sonando, sigue sonando desde ahí.
+function saltar(seg){
+  if (!s.hasVideo || !vid.duration) return;
+  const base = vid.ended || s.ended ? vid.duration : vid.currentTime;
+  irA(base + seg);
+}
 const barra = $('barra');
 barra.addEventListener('pointerdown', () => { arrastrandoBarra = true; });
 ['pointerup', 'pointercancel', 'change'].forEach(ev => barra.addEventListener(ev, () => {
   if (!arrastrandoBarra) return;
   arrastrandoBarra = false;
-  if (vid.duration) irA(barra.value / 1000 * vid.duration, false);   // al soltar, el cuadro exacto
+  if (vid.duration) irA(barra.value / 1000 * vid.duration);   // al soltar, el cuadro exacto
 }));
 barra.oninput = () => { if (vid.duration) irA(barra.value / 1000 * vid.duration, true); };
-$('aInicio').onclick = () => { if (!s.rec && !vid.paused) vid.pause(); irA(0); barra.value = 0; toast('Video al inicio', 1100); };
-$('atras5').onclick = () => irA(vid.currentTime - 5);
-$('adelante5').onclick = () => irA(vid.currentTime + 5);
+$('aInicio').onclick = () => { if (!s.rec && !vid.paused) vid.pause(); irA(0); toast('Video al inicio', 1100); };
+$('atras5').onclick = () => saltar(-5);
+$('adelante5').onclick = () => saltar(5);
+// Si el video dice que está sonando pero no avanza (pasa en iPhone después de bloquear la pantalla), se destraba solo
+let vigiaT = 0, vigiaPos = -1, vigiaDesde = 0;
+setInterval(() => {
+  if (!enEstudio() || document.hidden || !s.hasVideo || vid.paused || vid.ended || vid.seeking) { vigiaPos = -1; return; }
+  const ahora = performance.now();
+  if (vid.currentTime !== vigiaPos){ vigiaPos = vid.currentTime; vigiaDesde = ahora; return; }
+  if (ahora - vigiaDesde > 1800 && ahora - vigiaT > 4000){ vigiaT = ahora; despertarAudio().then(() => vid.play().catch(() => recargarVideo().then(() => vid.play()).catch(() => {}))); }
+}, 700);
 
 function actualizar(){
   const sonando = s.hasVideo && !vid.paused && !vid.ended;
@@ -604,6 +673,7 @@ async function empezar(){
   if (!s.camStream){ toast('Primero permite la cámara.'); try { await abrirCamara(); } catch (e){} if (!s.camStream) return; }
   await despertarAudio();
   const a = audioBase();
+  if (s.hasVideo){ vid.pause(); s.ended = false; await alInicio(); }   // cada toma empieza con el video desde el principio
   if (s.lienzoPista) s.lienzoPista.stop();   // la captura anterior se cierra: dejarlas abiertas volvía lenta la app
   s.lienzoPista = cv.captureStream(30).getVideoTracks()[0];
   const stream = new MediaStream([s.lienzoPista, ...a.dest.stream.getAudioTracks()]);
@@ -626,9 +696,8 @@ async function empezar(){
   s.rec = rec; s.recStart = Date.now();
   ocultarFin();
   if (s.hasVideo){
-    irA(0); s.ended = false;                                // cada toma empieza con el video desde el principio
     if (A.intro){ vid.pause(); s.solo = true; }           // empiezas tú en pantalla completa
-    else { s.solo = false; vid.play().catch(() => {}); }  // sin introducción: el video arranca de una vez
+    else { s.solo = false; reproducir(); }                // sin introducción: el video arranca de una vez
   }
   $('grabar').classList.add('on'); $('grabar').setAttribute('aria-label', 'Terminar grabación');
   $('rec').hidden = false; $('estudio').classList.add('grabando');
@@ -638,6 +707,8 @@ function detener(descartar){
   if (!s.rec) return;
   s.rec.descartar = !!descartar;
   s.rec.stop(); s.rec = null; vid.pause(); s.solo = false;
+  // El video vuelve al principio: al tocar ▶ otra vez empieza desde el inicio
+  if (s.hasVideo){ s.ended = false; pendiente = null; try { vid.currentTime = 0; } catch (e){} }
   if (s.lienzoPista){ s.lienzoPista.stop(); s.lienzoPista = null; }
   repetirListo(false);
   $('grabar').classList.remove('on'); $('grabar').setAttribute('aria-label', 'Grabar');
@@ -667,6 +738,13 @@ let ultimaToma = null;
 function mostrarFin(){ $('fin').hidden = false; }
 function ocultarFin(){ $('fin').hidden = true; }
 $('finCerrar').onclick = ocultarFin;
+$('finEditar').onclick = async () => {
+  ocultarFin();
+  let t = tomas.find(x => x.id === ultimaToma);
+  if (!t){ await cargarLista(); t = tomas.find(x => x.id === ultimaToma); }
+  if (!t) return;
+  salirEstudio(); abrirEditor(t);
+};
 $('finOtra').onclick = () => { ocultarFin(); empezar(); };
 $('finVer').onclick = async () => {
   ocultarFin();
@@ -729,7 +807,28 @@ const Almacen = {
     if (navigator.canShare && navigator.canShare({ files: [f] })) return navigator.share({ files: [f], title: 'Mi reacción' });
     const a = document.createElement('a'); a.href = t.src; a.download = t.id; a.click();
   },
-  async borrar(t){ await tx('tomas', 'readwrite', st => st.delete(t.id)); },
+  async borrar(t){
+    await tx('tomas', 'readwrite', st => st.delete(t.id));
+    await tx('archivos', 'readwrite', st => st.delete('subs:' + t.id)).catch(() => {});
+  },
+  // Guarda un video ya hecho (por ejemplo, el que sale del editor)
+  async guardarBlob(blob, extra = {}){
+    const fecha = Date.now(), ext = (blob.type || '').includes('webm') ? 'webm' : 'mp4';
+    const id = `${extra.editado ? 'editado' : 'reaccion'}-${fecha}.${ext}`;
+    await tx('tomas', 'readwrite', st => st.put({ id, fecha, blob, ...extra }));
+    return id;
+  },
+  // Borra todas las grabaciones (y los subtítulos guardados de cada una). Tus ajustes, logo y fondos se quedan.
+  async borrarTodas(){
+    await tx('tomas', 'readwrite', st => st.clear());
+    const d = await db;
+    await new Promise(ok => {
+      const t = d.transaction('archivos', 'readwrite'), st = t.objectStore('archivos');
+      const q = st.openCursor();
+      q.onsuccess = () => { const c = q.result; if (!c) return; if (String(c.key).startsWith('subs:')) c.delete(); c.continue(); };
+      t.oncomplete = t.onerror = t.onabort = () => ok();
+    });
+  },
 };
 
 /* ---------------- Descargar el video desde un link ---------------- */
@@ -827,12 +926,31 @@ async function descargarLink(){
 $('descargar').onclick = descargarLink;
 $('link').addEventListener('keydown', e => { if (e.key === 'Enter') descargarLink(); });
 $('link').addEventListener('input', () => enlaceEstado(''));
+// Pegar: un toque pega el link y empieza a descargar de una vez (sin tener que tocar "Descargar")
+function usarTexto(t){
+  t = (t || '').trim();
+  if (!t){ enlaceEstado('No hay ningún link copiado. Copia el link del video y vuelve a tocar Pegar.', true); return; }
+  const d = sitioDe(t);
+  $('link').value = d ? d.url : t;
+  if (d) descargarLink();
+  else enlaceEstado('Eso no parece un link de TikTok, Instagram o Facebook.', true);
+}
 $('pegar').onclick = async () => {
-  try {
-    const t = await navigator.clipboard.readText();
-    if (t){ $('link').value = t.trim(); enlaceEstado(sitioDe(t) ? '' : 'Eso no parece un link de TikTok, Instagram o Facebook.', !sitioDe(t)); }
-  } catch (e){ $('link').focus(); toast('Mantén el dedo en el cuadro y elige Pegar.', 2200); }
+  if (descargando) return;
+  if (!navigator.clipboard || !navigator.clipboard.readText){ $('link').focus(); toast('Mantén el dedo en el cuadro y elige Pegar.', 2200); return; }
+  try { usarTexto(await navigator.clipboard.readText()); }
+  catch (e){ $('link').focus(); toast('Mantén el dedo en el cuadro y elige Pegar.', 2200); }
 };
+// Si pegan el link a mano en el cuadro, también empieza solo
+$('link').addEventListener('paste', () => setTimeout(() => { if (sitioDe($('link').value) && !descargando) descargarLink(); }, 50));
+// Android: "Compartir → Reacciones" desde TikTok, Instagram o Facebook abre la app con el link y descarga solo
+(() => {
+  const q = new URLSearchParams(location.search);
+  const t = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' ');
+  if (!t) return;
+  history.replaceState(null, '', location.pathname);
+  if (sitioDe(t)){ mostrar('enlace'); setTimeout(() => usarTexto(t), 300); }
+})();
 $('enlaceVolver').onclick = () => { descargando = false; progreso(null); mostrar('inicio'); };
 $('archivoInicio').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
@@ -845,25 +963,55 @@ $('sinVideo').onclick = async () => { if (s.hasVideo) quitarVideo(); await entra
 /* ---------------- Inicio: lista de grabaciones ---------------- */
 let tomas = [], actual = null;
 async function cargarLista(){
+  const ul = $('lista');
+  $$('video', ul).forEach(v => { v.removeAttribute('src'); v.load(); });   // suelta las miniaturas viejas antes de liberar sus archivos
+  ul.innerHTML = '';
   try { tomas = await Almacen.listar(); } catch (e){ tomas = []; }
-  const ul = $('lista'); ul.innerHTML = '';
   $('vacio').hidden = tomas.length > 0;
+  $('borrarTodas').hidden = tomas.length === 0;
+  borrarTodasListo(false);
   for (const t of tomas){
     const li = document.createElement('li');
     const v = document.createElement('video');
     v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'metadata'; v.src = t.src + '#t=0.1';
     const info = document.createElement('div'); info.className = 'info';
     info.textContent = t.fecha ? new Date(t.fecha).toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : t.id;
+    if (t.editado){ const e = document.createElement('span'); e.className = 'sello'; e.textContent = 'Editado'; li.append(e); }
     li.append(v, info); li.onclick = () => abrirVisor(t);
     ul.append(li);
   }
 }
+// "Borrar todas": el primer toque pide confirmar; el segundo borra (como Empezar de nuevo)
+let borrarTodasT = null;
+function borrarTodasListo(si){
+  clearTimeout(borrarTodasT);
+  $('borrarTodas').classList.toggle('confirmar', si);
+  $('borrarTodasTxt').textContent = si ? `¿Borrar ${tomas.length === 1 ? 'la grabación' : 'las ' + tomas.length}? Toca otra vez` : 'Borrar todas';
+  if (si) borrarTodasT = setTimeout(() => borrarTodasListo(false), 3500);
+}
+$('borrarTodas').onclick = async () => {
+  if (!$('borrarTodas').classList.contains('confirmar')){ borrarTodasListo(true); return; }
+  borrarTodasListo(false);
+  const n = tomas.length;
+  try { await Almacen.borrarTodas(); } catch (e){ toast('No se pudieron borrar. Intenta otra vez.'); return; }
+  ultimaToma = null; actual = null;
+  await cargarLista();
+  toast(n === 1 ? 'Grabación borrada. La app quedó limpia.' : `${n} grabaciones borradas. La app quedó limpia.`, 2400);
+};
 function abrirVisor(t){
   actual = t;
-  $('visorTitulo').textContent = 'Tu reacción';
-  $('visorVideo').src = t.src;
+  $('visorTitulo').textContent = t.editado ? 'Video editado' : 'Tu reacción';
+  const v = $('visorVideo');
+  v.src = t.src; v.currentTime = 0;
   mostrar('visor');
 }
+// Al terminar, el próximo ▶ empieza desde el principio
+$('visorVideo').addEventListener('ended', e => { e.target.currentTime = 0; });
+$('editarToma').onclick = () => { if (!actual) return; $('visorVideo').pause(); abrirEditor(actual); };
+$('editarArchivo').onchange = e => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (f) abrirEditor({ id: null, blob: f, nombre: f.name });
+};
 $('cerrarVisor').onclick = () => { $('visorVideo').pause(); mostrar('inicio'); };
 $('compartir').onclick = async () => {
   try { await Almacen.compartir(actual); } catch (e){ if (e && e.name !== 'AbortError') toast('No se pudo compartir.'); }
@@ -1098,8 +1246,18 @@ $('volver').onclick = () => {
 // Si la app pasa a segundo plano mientras graba, se detiene y guarda para no perder la toma
 document.addEventListener('visibilitychange', () => {
   if (document.hidden && s.rec) detener();
-  if (!document.hidden && enEstudio()) pantallaEncendida(true);
+  if (document.hidden && s.hasVideo && !vid.paused){ vid.pause(); s.solo = false; actualizar(); }
+  if (!document.hidden){
+    if (s.audio) despertarAudio();
+    if (enEstudio()){
+      pantallaEncendida(true);
+      // Al volver a la app la cámara a veces queda apagada: se vuelve a abrir sola
+      const muerta = !s.camStream || s.camStream.getVideoTracks().some(t => t.readyState === 'ended');
+      if (muerta) abrirCamara().catch(() => {}); else if (cam.paused) cam.play().catch(() => {});
+    }
+  }
 });
+window.addEventListener('pageshow', e => { if (e.persisted && s.audio) despertarAudio(); });
 
 /* ---------------- Instalar en la pantalla de inicio ---------------- */
 const instalada = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

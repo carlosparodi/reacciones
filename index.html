@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="estilos.css?v=5">
+<link rel="stylesheet" href="estilos.css?v=6">
 </head>
 <body>
 
@@ -44,6 +44,12 @@
     <symbol id="i-galeria" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><circle cx="9" cy="10" r="1.8"/><path d="M3.5 17l5-4.5 4 3.5 3-2.5 5 4"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+    <symbol id="i-tijera" viewBox="0 0 24 24"><circle cx="6.5" cy="7" r="2.6"/><circle cx="6.5" cy="17" r="2.6"/><path d="M8.6 8.6 20 17.5M8.6 15.4 20 6.5"/></symbol>
+    <symbol id="i-subs" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.4"/><path d="M6.5 12.5h4M12.5 12.5h5M6.5 15.5h7M15.5 15.5h2"/></symbol>
+    <symbol id="i-texto" viewBox="0 0 24 24"><path d="M5 6.5V5h14v1.5M12 5v14M9 19h6"/></symbol>
+    <symbol id="i-velocidad" viewBox="0 0 24 24"><path d="M4.5 16a7.5 7.5 0 1 1 15 0"/><path d="M12 16l3.5-4.5"/><circle cx="12" cy="16" r="1.2" fill="currentColor"/></symbol>
+    <symbol id="i-filtro" viewBox="0 0 24 24"><circle cx="9" cy="10" r="5"/><circle cx="15" cy="10" r="5"/><circle cx="12" cy="15" r="5"/></symbol>
+    <symbol id="i-sonido" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
   </defs>
 </svg>
 
@@ -65,9 +71,16 @@
   </button>
 
   <section class="tomas">
-    <h2>Tus grabaciones</h2>
+    <div class="tomas-cab">
+      <h2>Tus grabaciones</h2>
+      <button id="borrarTodas" class="borrar-todas" hidden><svg><use href="#i-basura"/></svg><span id="borrarTodasTxt">Borrar todas</span></button>
+    </div>
     <p id="vacio" class="vacio">Aún no tienes grabaciones. Toca <b>Nueva reacción</b> para empezar.</p>
     <ul id="lista"></ul>
+    <label class="btn-linea btn-op editar-galeria">
+      <input id="editarArchivo" type="file" accept="video/*" hidden>
+      <svg><use href="#i-tijera"/></svg> Editar un video de mi galería
+    </label>
   </section>
 
   <details class="guia">
@@ -79,6 +92,7 @@
       <li>Toca <b>▶</b>: el video aparece arriba y tú abajo. Tócalo otra vez para pausar y opinar.</li>
       <li>Con los dedos mueves y haces zoom en cada parte. Arrastra la línea blanca para cambiar el tamaño. Doble toque restablece.</li>
       <li>Toca el botón rojo para terminar. La grabación queda aquí; ábrela para guardarla en Fotos o compartirla.</li>
+      <li>Toca <b>Editar</b> para recortarla, ponerle texto, velocidad o filtro. Los <b>subtítulos</b> se crean solos desde el principio y puedes corregir cualquier palabra.</li>
     </ol>
     <p>En la barra de la derecha del estudio cambias la cámara, el espejo, dónde sales tú, la introducción y tu fondo. En <b>Ajustes</b> está todo lo demás: sonido, recorte del video, marca de agua y subtítulos.</p>
   </details>
@@ -94,7 +108,7 @@
   <div class="enlace-cuerpo">
     <div class="tarjeta-enlace">
       <label for="link" class="et-enlace"><svg><use href="#i-enlace"/></svg> Pega el link del video</label>
-      <p class="nota">TikTok, Instagram o Facebook. Se descarga sin marca de agua.</p>
+      <p class="nota">TikTok, Instagram o Facebook. Toca <b>Pegar</b> y se descarga solo, sin marca de agua.</p>
       <div class="fila-link">
         <input id="link" class="texto" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.tiktok.com/…">
         <button id="pegar" class="btn-pegar">Pegar</button>
@@ -136,6 +150,7 @@
         <b>Toma guardada ✔</b>
         <div class="fin-bot">
           <button id="finVer" class="fb"><svg><use href="#i-ojo"/></svg>Ver</button>
+          <button id="finEditar" class="fb"><svg><use href="#i-tijera"/></svg>Editar</button>
           <button id="finBorrar" class="fb rojo"><svg><use href="#i-basura"/></svg>Borrar</button>
           <button id="finOtra" class="fb oro"><svg><use href="#i-repetir"/></svg>Grabar otra vez</button>
         </div>
@@ -312,13 +327,111 @@
   </div>
   <video id="visorVideo" playsinline controls></video>
   <div class="acciones">
+    <button id="editarToma" class="btn sec2"><svg><use href="#i-tijera"/></svg>Editar</button>
     <button id="compartir" class="btn">Guardar / Compartir</button>
-    <button id="borrar" class="btn sec">Borrar</button>
+    <button id="borrar" class="btn sec" aria-label="Borrar"><svg><use href="#i-basura"/></svg></button>
+  </div>
+</section>
+
+<!-- ===== Editor de video ===== -->
+<section id="editor" class="pantalla" hidden>
+  <div class="barra-sup">
+    <button id="edVolver" class="ico" aria-label="Volver"><svg><use href="#i-atras"/></svg></button>
+    <b>Editar video</b>
+    <button id="edGuardar" class="btn-chico">Guardar</button>
+  </div>
+  <div id="edEscenario" class="ed-escenario">
+    <div id="edMarco" class="ed-marco">
+      <canvas id="edLienzo" width="1080" height="1920"></canvas>
+      <div id="edEstadoSubs" class="ed-estado" hidden></div>
+      <div id="edPlayGrande" class="ed-play-grande"><svg><use href="#i-play"/></svg></div>
+    </div>
+  </div>
+  <div class="ed-tiempo">
+    <button id="edPlay" class="mini-ico" aria-label="Reproducir"><svg><use id="edPlayIco" href="#i-play"/></svg></button>
+    <span id="edT" class="t">0:00</span>
+    <span class="ed-dur">de <b id="edDur">0:00</b></span>
+  </div>
+  <div id="edTira" class="ed-tira">
+    <canvas id="edMinis" width="640" height="80"></canvas>
+    <div id="edSombraIni" class="ed-sombra"></div><div id="edSombraFin" class="ed-sombra"></div>
+    <div id="edMarcoRec" class="ed-marco-rec"></div>
+    <div id="edAsaIni" class="ed-asa ini" aria-label="Inicio del video"><i></i></div>
+    <div id="edAsaFin" class="ed-asa fin" aria-label="Final del video"><i></i></div>
+    <div id="edCabezal" class="ed-cabezal"></div>
+  </div>
+  <nav class="ed-herr" id="edHerr">
+    <button data-ed="recortar" class="on"><svg><use href="#i-tijera"/></svg><small>Recortar</small></button>
+    <button data-ed="subs"><svg><use href="#i-subs"/></svg><small>Subtítulos</small></button>
+    <button data-ed="texto"><svg><use href="#i-texto"/></svg><small>Texto</small></button>
+    <button data-ed="vel"><svg><use href="#i-velocidad"/></svg><small>Velocidad</small></button>
+    <button data-ed="filtro"><svg><use href="#i-filtro"/></svg><small>Filtros</small></button>
+    <button data-ed="sonido"><svg><use href="#i-sonido"/></svg><small>Sonido</small></button>
+  </nav>
+  <div class="ed-panel">
+    <section data-edp="recortar">
+      <p class="nota">Arrastra las asas doradas de la tira para quitar el principio o el final. O pon el video donde quieras y usa estos botones:</p>
+      <div class="botones">
+        <button class="btn-linea" id="edCortarIni">Empieza aquí</button>
+        <button class="btn-linea" id="edCortarFin">Termina aquí</button>
+      </div>
+      <button class="btn-linea" id="edSinRecorte">Quitar recorte</button>
+    </section>
+    <section data-edp="subs" hidden>
+      <label class="op"><span><b>Subtítulos automáticos</b><small id="edSubsNota">Se crean solos con lo que dices, desde el principio del video.</small></span><input type="checkbox" class="sw" id="edSubsOn" checked></label>
+      <p class="estado" id="edSubsEstado" hidden></p>
+      <div class="progreso" id="edSubsProg" hidden><i id="edSubsBarra"></i></div>
+      <div class="op col"><span><b>Estilo</b></span>
+        <div class="seg s4" id="edSubsEstilo"><button data-v="clasico">Blanco</button><button data-v="amarillo">Amarillo</button><button data-v="caja">Caja</button><button data-v="karaoke">Karaoke</button></div></div>
+      <div class="op col"><span><b>Posición</b></span>
+        <div class="seg" id="edSubsPos"><button data-v="0.2">Arriba</button><button data-v="0.5">Medio</button><button data-v="0.78">Abajo</button></div></div>
+      <div class="op col"><span><b>Tamaño</b></span>
+        <div class="seg" id="edSubsTam"><button data-v="0.8">Chico</button><button data-v="1">Normal</button><button data-v="1.25">Grande</button></div></div>
+      <div class="op col"><span><b>Corregir palabras</b><small>Toca un texto para cambiarlo. Toca la hora para ir a ese momento.</small></span>
+        <div id="edSubsLista" class="subs-lista"></div></div>
+      <button class="btn-linea" id="edSubsOtraVez">Volver a crear los subtítulos</button>
+    </section>
+    <section data-edp="texto" hidden>
+      <label class="op"><span><b>Poner un texto</b><small>Un título que se ve en todo el video.</small></span><input type="checkbox" class="sw" id="edTextoOn"></label>
+      <label class="campo"><span>Tu texto</span><input type="text" class="texto" id="edTextoTxt" maxlength="60" placeholder="Escribe aquí…" autocomplete="off"></label>
+      <div class="op col"><span><b>Estilo</b></span>
+        <div class="seg s4" id="edTextoEstilo"><button data-v="titulo">Título</button><button data-v="caja">Caja</button><button data-v="neon">Neón</button><button data-v="comic">Cómic</button></div></div>
+      <label class="campo"><span>Altura <output id="edTextoPosTxt"></output></span><input type="range" id="edTextoPos" min="5" max="95" value="14"></label>
+    </section>
+    <section data-edp="vel" hidden>
+      <p class="nota">Más rápido o en cámara lenta. La voz no cambia de tono.</p>
+      <div class="seg vel" id="edVel"><button data-v="0.5">0,5x</button><button data-v="0.75">0,75x</button><button data-v="1">1x</button><button data-v="1.25">1,25x</button><button data-v="1.5">1,5x</button><button data-v="2">2x</button></div>
+    </section>
+    <section data-edp="filtro" hidden>
+      <div class="seg filtros" id="edFiltro">
+        <button data-v="ninguno"><i class="fl-ninguno"></i>Normal</button>
+        <button data-v="vivido"><i class="fl-vivido"></i>Vívido</button>
+        <button data-v="calido"><i class="fl-calido"></i>Cálido</button>
+        <button data-v="frio"><i class="fl-frio"></i>Frío</button>
+        <button data-v="brillo"><i class="fl-brillo"></i>Brillante</button>
+        <button data-v="vintage"><i class="fl-vintage"></i>Vintage</button>
+        <button data-v="drama"><i class="fl-drama"></i>Drama</button>
+        <button data-v="byn"><i class="fl-byn"></i>B/N</button>
+      </div>
+    </section>
+    <section data-edp="sonido" hidden>
+      <label class="campo"><span>Volumen <output id="edVolTxt"></output></span><input type="range" id="edVol" min="0" max="200" value="100"></label>
+      <p class="nota">Más de 100% sube el volumen de una voz que quedó bajita.</p>
+    </section>
+  </div>
+  <div id="edExport" class="ed-export" hidden>
+    <div class="ed-export-caja">
+      <b>Guardando tu video…</b>
+      <div class="progreso"><i id="edExportBarra"></i></div>
+      <small>Deja la app abierta hasta que termine.</small>
+      <button id="edCancelar" class="btn-linea">Cancelar</button>
+    </div>
   </div>
 </section>
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=5"></script>
+<script src="app.js?v=6"></script>
+<script src="editor.js?v=6"></script>
 </body>
 </html>

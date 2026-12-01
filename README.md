@@ -26,13 +26,22 @@ Tiene las opciones del estudio de escritorio, ordenadas para el celular:
 
 Mientras ajustas, la vista previa se achica encima de la hoja para que veas el resultado entero. Los ajustes, tu logo y tus fondos quedan guardados en el celular.
 
+**Editor de video** (botón **Editar** al terminar una toma, en cada grabación o con "Editar un video de mi galería")
+- **Subtítulos automáticos** desde el principio: se crean solos al abrir el editor con Whisper, que corre en el mismo celular. La primera vez descarga el reconocedor de voz (unos 77 MB) y después funciona sin internet. Se puede corregir cada frase y elegir estilo (blanco, amarillo, caja, karaoke), posición y tamaño.
+- **Recortar** el principio y el final (asas de la tira o botones "Empieza aquí" / "Termina aquí").
+- **Texto** encima (título, caja, neón o cómic), **velocidad** de 0,5x a 2x sin cambiar el tono, **filtros** (vívido, cálido, frío, brillante, vintage, drama, B/N) y **volumen** hasta 200%.
+- **Guardar** crea un video nuevo en "Tus grabaciones" con todo puesto; el original no se toca.
+
 Además:
+- **Borrar todas** (arriba de "Tus grabaciones") deja la app limpia; pide un segundo toque para confirmar.
+- **Pegar** pega el link y empieza a descargar de una vez. En Android también se puede usar **Compartir → Reacciones** desde TikTok, Instagram o Facebook.
+- Si el celular traba el video o la cámara (al bloquear la pantalla, una llamada, salir de la app), la app los recupera sola. Al terminar el video o una toma, ▶ empieza otra vez desde el principio.
 - Con los dedos mueves y haces zoom en cada parte. Arrastrando la línea blanca cambias el tamaño. Con doble toque se restablece.
 - Las grabaciones quedan guardadas en el celular. Con **Guardar / Compartir** las guardas en Fotos o las mandas a TikTok, Instagram o WhatsApp.
 - La pantalla no se apaga mientras estás en el estudio.
 - Después de abrirla una vez, funciona **sin internet** (el recorte de silueta y los subtítulos necesitan internet la primera vez o mientras los usas).
 
-No trae lo que en el PC depende del computador: usar la cámara del celular (ya estás en él), descargar por link (yt-dlp), subtítulos con Whisper, el editor tipo CapCut ni la exportación a CapCut.
+No trae lo que en el PC depende del computador: usar la cámara del celular (ya estás en él), las bibliotecas de sonidos, stickers y GIFs, la línea de tiempo con varios clips ni la exportación a CapCut.
 
 ## 1. Dónde está publicada
 

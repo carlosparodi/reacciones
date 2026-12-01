@@ -1,9 +1,10 @@
 // Guarda la app en el teléfono para que abra sin internet.
 // Al cambiar cualquier archivo, sube el número de VERSION para que los teléfonos tomen la nueva.
-const VERSION = 'reacciones-v8';
+const VERSION = 'reacciones-v9';
 const LETRAS = 'reacciones-letras';
-const MODELOS = 'reacciones-modelos';   // recorte de silueta (MediaPipe), se guarda la primera vez
-const ARCHIVOS = ['./', 'index.html', 'app.js?v=5', 'estilos.css?v=5', 'manifest.webmanifest',
+const MODELOS = 'reacciones-modelos';   // recorte de silueta (MediaPipe) y Whisper, se guardan la primera vez
+const WHISPER = 'transformers-cache';   // el modelo de subtítulos (lo guarda la librería misma)
+const ARCHIVOS = ['./', 'index.html', 'app.js?v=6', 'editor.js?v=6', 'subtitulos-worker.js?v=6', 'estilos.css?v=6', 'manifest.webmanifest',
   'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png'];
 
 self.addEventListener('install', e => {
@@ -11,7 +12,7 @@ self.addEventListener('install', e => {
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
-    .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== LETRAS && k !== MODELOS).map(k => caches.delete(k))))
+    .then(ks => Promise.all(ks.filter(k => k !== VERSION && k !== LETRAS && k !== MODELOS && k !== WHISPER).map(k => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
