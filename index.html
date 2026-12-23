@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="estilos.css?v=6">
+<link rel="stylesheet" href="estilos.css?v=7">
 </head>
 <body>
 
@@ -45,6 +45,7 @@
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
     <symbol id="i-atras" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
     <symbol id="i-tijera" viewBox="0 0 24 24"><circle cx="6.5" cy="7" r="2.6"/><circle cx="6.5" cy="17" r="2.6"/><path d="M8.6 8.6 20 17.5M8.6 15.4 20 6.5"/></symbol>
+    <symbol id="i-marco" viewBox="0 0 24 24"><path d="M7 2.5V17h14.5M2.5 7H17v14.5"/></symbol>
     <symbol id="i-subs" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.4"/><path d="M6.5 12.5h4M12.5 12.5h5M6.5 15.5h7M15.5 15.5h2"/></symbol>
     <symbol id="i-texto" viewBox="0 0 24 24"><path d="M5 6.5V5h14v1.5M12 5v14M9 19h6"/></symbol>
     <symbol id="i-velocidad" viewBox="0 0 24 24"><path d="M4.5 16a7.5 7.5 0 1 1 15 0"/><path d="M12 16l3.5-4.5"/><circle cx="12" cy="16" r="1.2" fill="currentColor"/></symbol>
@@ -92,9 +93,9 @@
       <li>Toca <b>▶</b>: el video aparece arriba y tú abajo. Tócalo otra vez para pausar y opinar.</li>
       <li>Con los dedos mueves y haces zoom en cada parte. Arrastra la línea blanca para cambiar el tamaño. Doble toque restablece.</li>
       <li>Toca el botón rojo para terminar. La grabación queda aquí; ábrela para guardarla en Fotos o compartirla.</li>
-      <li>Toca <b>Editar</b> para recortarla, ponerle texto, velocidad o filtro. Los <b>subtítulos</b> se crean solos desde el principio y puedes corregir cualquier palabra.</li>
+      <li>Toca <b>Editar</b> para cortarla, recortar el marco, ponerle texto, velocidad o filtro. Los <b>subtítulos</b> se crean solos desde el principio y puedes corregir cualquier palabra.</li>
     </ol>
-    <p>En la barra de la derecha del estudio cambias la cámara, el espejo, dónde sales tú, la introducción y tu fondo. En <b>Ajustes</b> está todo lo demás: sonido, recorte del video, marca de agua y subtítulos.</p>
+    <p>En la barra de la derecha del estudio cambias la cámara, el espejo, dónde sales tú, la introducción y tu fondo. En <b>Ajustes</b> está todo lo demás: sonido, fondo del video, marca de agua y subtítulos.</p>
   </details>
 </main>
 
@@ -180,6 +181,7 @@
       <button id="atras5" class="chip"><svg><use href="#i-atras5"/></svg><small>−5 s</small></button>
       <button id="adelante5" class="chip"><svg><use href="#i-adelante5"/></svg><small>+5 s</small></button>
       <button id="solo" class="chip" aria-label="Salir yo solo"><svg><use id="soloIco" href="#i-solo"/></svg><small id="soloTxt">Yo solo</small></button>
+      <button id="recortar" class="chip" aria-label="Recortar el marco del video"><svg><use href="#i-marco"/></svg><small>Recortar</small></button>
       <button id="quitar" class="chip" aria-label="Quitar este video"><svg><use href="#i-x"/></svg><small>Quitar</small></button>
     </div>
   </div>
@@ -260,10 +262,8 @@
           <button class="btn-linea" id="cambiarFondoVideo" hidden>Cambiar imagen…</button>
           <input type="file" id="fondoVideoArchivo" accept="image/*" hidden></div>
         <label class="campo" id="campoTam"><span>Tamaño del video <output data-de="vTam"></output></span><input type="range" min="50" max="100" data-a="vTam"></label>
-        <label class="campo"><span>Recortar los lados <output data-de="vRecX"></output></span><input type="range" min="0" max="40" data-a="vRecX"></label>
-        <label class="campo"><span>Recortar arriba y abajo <output data-de="vRecY"></output></span><input type="range" min="0" max="40" data-a="vRecY"></label>
-        <p class="nota">Los recortes quitan las franjas que el video ya trae (textos, barras o fondos).</p>
-        <button class="btn-linea" id="quitarRecortes">Quitar recortes</button>
+        <button class="btn-linea" id="recortarVideo">Recortar el marco del video…</button>
+        <p class="nota">Quita bordes, textos o logos que el video ya trae en las orillas. El recorte es solo para este video.</p>
       </section>
 
       <!-- Tu fondo -->
@@ -361,7 +361,8 @@
     <div id="edCabezal" class="ed-cabezal"></div>
   </div>
   <nav class="ed-herr" id="edHerr">
-    <button data-ed="recortar" class="on"><svg><use href="#i-tijera"/></svg><small>Recortar</small></button>
+    <button data-ed="recortar" class="on"><svg><use href="#i-tijera"/></svg><small>Cortar</small></button>
+    <button data-ed="marco"><svg><use href="#i-marco"/></svg><small>Marco</small></button>
     <button data-ed="subs"><svg><use href="#i-subs"/></svg><small>Subtítulos</small></button>
     <button data-ed="texto"><svg><use href="#i-texto"/></svg><small>Texto</small></button>
     <button data-ed="vel"><svg><use href="#i-velocidad"/></svg><small>Velocidad</small></button>
@@ -376,6 +377,11 @@
         <button class="btn-linea" id="edCortarFin">Termina aquí</button>
       </div>
       <button class="btn-linea" id="edSinRecorte">Quitar recorte</button>
+    </section>
+    <section data-edp="marco" hidden>
+      <p class="nota">Elige qué parte de la imagen se queda. Sirve para quitar bordes, textos o logos de las orillas.</p>
+      <button class="btn-linea" id="edRecMarco">Recortar el marco…</button>
+      <button class="btn-linea" id="edSinMarco">Quitar recorte del marco</button>
     </section>
     <section data-edp="subs" hidden>
       <label class="op"><span><b>Subtítulos automáticos</b><small id="edSubsNota">Se crean solos con lo que dices, desde el principio del video.</small></span><input type="checkbox" class="sw" id="edSubsOn" checked></label>
@@ -429,9 +435,30 @@
   </div>
 </section>
 
+<!-- ===== Recortar el marco (estudio y editor) ===== -->
+<section id="recorte" class="pantalla recorte" role="dialog" aria-modal="true" aria-label="Recortar el marco" hidden>
+  <div class="barra-sup">
+    <button id="recCancelar" class="ico" aria-label="Cancelar"><svg><use href="#i-x"/></svg></button>
+    <b>Recortar el marco</b>
+    <button id="recListo" class="btn-chico">Listo</button>
+  </div>
+  <div id="recEscenario" class="rec-escenario">
+    <div id="recMarco" class="rec-marco">
+      <canvas id="recLienzo"></canvas>
+      <div class="rec-sombra"><div id="recCaja" class="rec-caja"><i data-h="n"></i><i data-h="s"></i><i data-h="o"></i><i data-h="e"></i><i data-h="no"></i><i data-h="ne"></i><i data-h="so"></i><i data-h="se"></i></div></div>
+    </div>
+  </div>
+  <div class="rec-pie">
+    <p class="nota">Arrastra las esquinas o los lados. Arrastra el centro para mover el marco.</p>
+    <div class="seg" id="recProp"><button data-v="0">Libre</button><button data-v="0.5625">9:16</button><button data-v="0.8">4:5</button><button data-v="1">1:1</button><button data-v="1.7777777777777777">16:9</button></div>
+    <button class="btn-linea" id="recQuitar">Ver el video entero</button>
+  </div>
+</section>
+
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=6"></script>
-<script src="editor.js?v=6"></script>
+<script src="app.js?v=7"></script>
+<script src="recorte.js?v=7"></script>
+<script src="editor.js?v=7"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@ const guardarEP = () => { try { localStorage.setItem('editor-v1', JSON.stringify
 
 const E = {
   toma: null, url: null, dur: 0, ini: 0, fin: 0, vel: 1, filtro: 'ninguno', vol: 100,
+  marco: { x: 0, y: 0, w: 1, h: 1 },   // recorte del marco
   subs: { on: true, lista: [], estado: 'nada', p: 0 },
   texto: { on: false, txt: '', pos: 0.14 },
   audio: null, rec: null, exportando: false, cancelado: false, tab: 'recortar', gen: 0,
@@ -54,7 +55,7 @@ async function abrirEditor(t){
   E.toma = t;
   if (E.url) URL.revokeObjectURL(E.url);
   E.url = URL.createObjectURL(t.blob);
-  Object.assign(E, { dur: 0, ini: 0, fin: 0, vel: 1, filtro: 'ninguno', vol: 100 });
+  Object.assign(E, { dur: 0, ini: 0, fin: 0, vel: 1, filtro: 'ninguno', vol: 100, marco: MARCO_ENTERO() });
   E.texto.on = false; E.texto.txt = '';
   E.subs.lista = []; E.subs.estado = 'nada'; E.subs.on = true;
   ev.src = E.url; ev.load();
@@ -105,14 +106,17 @@ if (window.ResizeObserver) new ResizeObserver(() => { ajustarEdMarco(); pintarTi
 
 /* ---------- Dibujo ---------- */
 const eborr = document.createElement('canvas'), ebctx = eborr.getContext('2d');
+// Parte del video que se usa (según el marco recortado): [x, y, ancho, alto] en píxeles del video
+function parteDelVideo(){ const m = E.marco, w = ev.videoWidth, h = ev.videoHeight; return [w * m.x, h * m.y, w * m.w, h * m.h]; }
 function videoEnLienzo(){
-  const vw = ev.videoWidth, vh = ev.videoHeight; if (!vw) return null;
+  if (!ev.videoWidth) return null;
+  const [, , vw, vh] = parteDelVideo();
   const k = Math.min(W / vw, H / vh), dw = vw * k, dh = vh * k;
   // Si casi llena la pantalla, se llena entera (las tomas del estudio ya son 9:16)
   if (Math.abs(vw / vh - W / H) < 0.03) return [0, 0, W, H];
   return [(W - dw) / 2, (H - dh) / 2, dw, dh];
 }
-function dibujarFuente(r){ ectx.drawImage(ev, r[0], r[1], r[2], r[3]); }
+function dibujarFuente(r){ ectx.drawImage(ev, ...parteDelVideo(), r[0], r[1], r[2], r[3]); }
 function dibujarEd(){
   ectx.globalCompositeOperation = 'source-over'; ectx.globalAlpha = 1;
   ectx.fillStyle = '#000'; ectx.fillRect(0, 0, W, H);
@@ -121,8 +125,8 @@ function dibujarEd(){
     if (r[2] < W - 1 || r[3] < H - 1){
       // Fondo desenfocado con el mismo video (para videos horizontales o cuadrados)
       const tw = 40, th = 72; if (eborr.width !== tw){ eborr.width = tw; eborr.height = th; }
-      const vw = ev.videoWidth, vh = ev.videoHeight, k = Math.max(tw / vw, th / vh);
-      ebctx.drawImage(ev, (tw - vw * k) / 2, (th - vh * k) / 2, vw * k, vh * k);
+      const [px, py, vw, vh] = parteDelVideo(), k = Math.max(tw / vw, th / vh);
+      ebctx.drawImage(ev, px, py, vw, vh, (tw - vw * k) / 2, (th - vh * k) / 2, vw * k, vh * k);
       ectx.imageSmoothingEnabled = true; ectx.drawImage(eborr, 0, 0, W, H);
       ectx.fillStyle = 'rgba(0,0,0,.35)'; ectx.fillRect(0, 0, W, H);
     }
@@ -370,6 +374,13 @@ $('edCortarFin').onclick = () => {
 };
 $('edSinRecorte').onclick = () => { E.ini = 0; E.fin = E.dur; pintarTira(); toast('Recorte quitado.', 1200); };
 
+/* ---------- Recortar el marco ---------- */
+$('edRecMarco').onclick = () => {
+  if (E.exportando || !E.dur) return;
+  abrirRecorte(ev, E.marco, m => { E.marco = m; toast(marcoEsEntero(m) ? 'El video se ve entero.' : 'Marco recortado ✔ Toca Guardar para crear el video.', 2000); });
+};
+$('edSinMarco').onclick = () => { E.marco = MARCO_ENTERO(); toast('El video se ve entero.', 1200); };
+
 /* ---------- Herramientas ---------- */
 function elegirHerr(h){
   E.tab = h;
@@ -506,7 +517,7 @@ function crearSubs(otraVez){
     catch (e){ return fallo('No se pudo leer el sonido de este video.'); }
     if (!vivo()) return;
     if (!window.Worker || !window.WebAssembly) return fallo('Este celular no puede crear subtítulos automáticos. Actualízalo o prueba en Chrome.');
-    try { trabajador = new Worker('subtitulos-worker.js?v=6', { type: 'module' }); }
+    try { trabajador = new Worker('subtitulos-worker.js?v=7', { type: 'module' }); }
     catch (e){ return fallo('Este celular no puede crear subtítulos automáticos. Actualízalo o prueba en Chrome.'); }
     const parciales = [];
     trabajador.onmessage = m => {

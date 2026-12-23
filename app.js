@@ -15,6 +15,8 @@ const vid = document.createElement('video');
 vid.playsInline = true; vid.setAttribute('playsinline', ''); vid.preload = 'auto';
 const cam = document.createElement('video');
 cam.playsInline = true; cam.setAttribute('playsinline', ''); cam.muted = true; cam.autoplay = true;
+// Dentro de la página (invisible): suelta, el iPhone la frena y la imagen parpadea
+cam.className = 'cam-viva'; cam.setAttribute('aria-hidden', 'true'); $('estudio').append(cam);
 
 /* ---------------- Ajustes (se guardan en el teléfono) ---------------- */
 const PRED = {
@@ -27,7 +29,7 @@ const PRED = {
   cT: { z: 1, x: 0, y: 0 }, // tu cámara en pantalla dividida
   cF: { z: 1, x: 0, y: 0 }, // tu cámara cuando sales tú solo
   volVideo: 80, volVoz: 100, eco: true, ruido: false,
-  vFondo: 'lleno', vTam: 92, vRecX: 0, vRecY: 0,
+  vFondo: 'lleno', vTam: 92,
   fondo: 'ninguno',
   marca: { on: false, tipo: 'texto', texto: '', estilo: 'sombra', pos: 'br', tam: 24, op: 85 },
   subs: { on: false, estilo: 'blanco' },
@@ -58,6 +60,7 @@ function poner(k, v){
 const s = {
   topH: 0, camStream: null, hasVideo: false, ended: false, solo: false,
   vT: { z: 1, x: 0, y: 0 },
+  marcoV: { x: 0, y: 0, w: 1, h: 1 },   // recorte del marco del video (fracciones)
   rec: null, recStart: 0, saver: null, lienzoPista: null, audio: null, wake: null, sub: null,
 };
 
@@ -91,32 +94,133 @@ const tamDe = el => [el.videoWidth || el.naturalWidth || el.width || 0, el.video
 const extras = { logo: null, fondoVideo: null, fondoCam: null };
 
 /* ---------------- Cámara y audio ---------------- */
-async function abrirCamara(){
-  pararCamara();
+// Una sola apertura a la vez: dos pedidos juntos se quitan la cámara uno al otro y la imagen parpadea.
+let camAbriendo = null;
+function abrirCamara(){
+  const clave = [A.facing, A.eco, A.ruido].join(), en = camAbriendo;
+  if (en && en.clave === clave && Date.now() - en.desde < 20000) return en.p;
+  const yo = camAbriendo = { clave, desde: Date.now(), p: null };
+  yo.p = abrirUna(yo).finally(() => { if (camAbriendo === yo) camAbriendo = null; });
+  return yo.p;
+}
+const espera = ms => new Promise(ok => setTimeout(ok, ms));
+async function abrirUna(yo){
+  const vigente = () => camAbriendo === yo && enEstudio();
+  const habia = !!s.camStream, facing = A.facing;
+  if (foto.facing !== facing){ foto.hay = false; seg.hay = false; foto.facing = facing; }
+  pararCamara(); cam.srcObject = null;
+  if (habia) await espera(150);   // el celular necesita un momento para soltar la cámara
+  if (!vigente()) return;
   const pedir = c => navigator.mediaDevices.getUserMedia(c);
+  const ref = refCam();
   // 4:3 usa todo el sensor (como la cámara del teléfono en modo foto). Pedir 9:16 recorta los lados y se ve como con zoom.
   // resizeMode 'none': que el navegador no recorte la imagen para ajustarla al tamaño pedido.
-  const video = { facingMode: A.facing, width: { ideal: 1440 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, resizeMode: 'none' };
+  const video = { facingMode: facing, width: { ideal: 1440 }, height: { ideal: 1080 }, frameRate: { ideal: 30 }, resizeMode: 'none' };
+  if (ref.id) video.deviceId = { ideal: ref.id };   // al reabrir, el mismo lente de antes
   const audio = { echoCancellation: A.eco, noiseSuppression: A.ruido, autoGainControl: true };
-  let st;
-  try { st = await pedir({ video, audio }); }
-  catch (e){
-    try { st = await pedir({ video }); toast('No se pudo usar el micrófono. Revisa los permisos del navegador.'); }
-    catch (e2){ $('aviso').textContent = 'Permite la cámara y el micrófono para usar el estudio. En iPhone: Ajustes › Safari › Cámara y Micrófono › Permitir.'; throw e2; }
+  let st = null;
+  for (let intento = 0; !st; intento++){
+    try { st = await pedir({ video, audio }); }
+    catch (e){
+      try { st = await pedir({ video }); if (vigente()) toast(s.tuvoMic ? 'El micrófono está ocupado. Se vuelve a conectar cuando grabes.' : 'No se pudo usar el micrófono. Revisa los permisos del navegador.'); }
+      catch (e2){
+        if (!vigente()) return;
+        const permiso = e2.name === 'NotAllowedError' && !ref.id;
+        if (!permiso && intento < 3 && !document.hidden){ await espera(1200); if (!vigente()) return; continue; }   // durante una llamada la cámara está ocupada
+        $('aviso').textContent = permiso ? 'Permite la cámara y el micrófono para usar el estudio. En iPhone: Ajustes › Safari › Cámara y Micrófono › Permitir.'
+          : 'La cámara está ocupada, por ejemplo por una llamada. Toca la pantalla para volver a abrirla.';
+        throw e2;
+      }
+    }
   }
-  if (!enEstudio()){ st.getTracks().forEach(t => t.stop()); return; }
+  if (!vigente()){ st.getTracks().forEach(t => t.stop()); return; }
   s.camStream = st; cam.srcObject = st;
+  const tv = st.getVideoTracks()[0], ta = st.getAudioTracks()[0];
+  const aj = tv.getSettings ? tv.getSettings() : {};
+  if (!ref.id) ref.id = aj.deviceId;
+  // Si el celular volvió con otro zoom del lente, se le pone el que tenía
+  if (ref.zoom === undefined) ref.zoom = aj.zoom;
+  else if (aj.zoom !== undefined && Math.abs(aj.zoom - ref.zoom) > 0.01) tv.applyConstraints({ advanced: [{ zoom: ref.zoom }] }).catch(() => {});
   // Si el celular corta la cámara (llamada, otra app), se vuelve a abrir sola
-  st.getTracks().forEach(t => t.addEventListener('ended', () => {
-    if (s.camStream === st && enEstudio() && !document.hidden) setTimeout(() => { if (s.camStream === st) abrirCamara().catch(() => {}); }, 400);
-  }));
+  let mudaDesde = 0;
+  tv.addEventListener('ended', () => reabrirPronto(st));
+  tv.addEventListener('mute', () => { mudaDesde = Date.now(); });
+  tv.addEventListener('unmute', () => { const m = mudaDesde; mudaDesde = 0; if (m && Date.now() - m > 1000) reabrirPronto(st); });
+  if (ta){ s.tuvoMic = true; vigilarMic(st, ta); }
+  s.faltaMic = !ta && !!s.tuvoMic;
+  if (AVISO_CAM.test($('aviso').textContent)) $('aviso').textContent = '';
   try { await cam.play(); } catch (e){}
+  if (s.camStream !== st) return;
   conectarMic();
   actualizar();
+}
+const AVISO_CAM = /^(Permite|La cámara está)/;
+let ultimaReapertura = 0;
+function reabrirPronto(st){
+  const falta = Math.max(400, 3000 - (Date.now() - ultimaReapertura));   // nunca en ráfaga
+  setTimeout(() => {
+    if (s.camStream !== st || !enEstudio() || document.hidden) return;
+    ultimaReapertura = Date.now(); abrirCamara().catch(() => {});
+  }, falta);
+}
+// Si solo se corta el micrófono, se reconecta solo él: la imagen no se toca
+function vigilarMic(st, pista){
+  pista.addEventListener('ended', () => setTimeout(async () => {
+    if (s.camStream !== st || !enEstudio() || document.hidden) return;
+    try {
+      const n = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: A.eco, noiseSuppression: A.ruido, autoGainControl: true } })).getAudioTracks()[0];
+      if (s.camStream !== st){ n.stop(); return; }
+      st.removeTrack(pista); st.addTrack(n); vigilarMic(st, n); conectarMic();
+    } catch (e){ s.faltaMic = true; }
+  }, 2000));
 }
 function pararCamara(){
   if (s.camStream) s.camStream.getTracks().forEach(t => t.stop());
   s.camStream = null;
+}
+// iPhone a veces pausa la cámara sin avisar
+cam.addEventListener('pause', () => { if (s.camStream && enEstudio() && !document.hidden) cam.play().catch(() => {}); });
+
+/* Última imagen buena de la cámara. Se dibuja siempre desde esta copia: si el celular se salta un cuadro o
+   la cámara se está reabriendo, se queda la imagen anterior en vez de parpadear en negro. */
+const foto = { c: document.createElement('canvas'), x: null, hay: false, n: 0, facing: null };
+foto.x = foto.c.getContext('2d');
+// Cómo venía la cámara la primera vez (lente, zoom y forma), por cámara y por posición del teléfono
+const refs = {};
+function refCam(){
+  const o = screen.orientation && screen.orientation.type, acostado = o ? o.startsWith('landscape') : Math.abs(window.orientation || 0) === 90;
+  const k = A.facing + acostado;
+  return refs[k] || (refs[k] = {});
+}
+const otraForma = (a, b) => Math.abs(Math.log(a / b)) > 0.03;
+// Después de una llamada o un bloqueo, el iPhone puede devolver la cámara con otra forma (recortada o girada) y te
+// ves muy cerca. Esa imagen no se muestra: se reabre la cámara. Si insiste, dibujarCam compensa el acercamiento.
+const forma = { intentos: 0, t: null, vista: 0, veces: 0 };
+function arreglarForma(){
+  if (forma.t || camAbriendo) return;
+  forma.t = setTimeout(() => {
+    forma.t = null;
+    const ref = refCam();
+    if (!enEstudio() || document.hidden || !cam.videoWidth || !ref.ar || !otraForma(cam.videoWidth / cam.videoHeight, ref.ar)) return;
+    forma.intentos++; abrirCamara().catch(() => {});
+  }, 500);
+}
+function camCuadro(){
+  const w = cam.videoWidth, h = cam.videoHeight;
+  if (!s.camStream || cam.readyState < 2 || !w || !h) return foto.hay;
+  const tv = s.camStream.getVideoTracks()[0];
+  if (foto.hay && (!tv || tv.muted || tv.readyState === 'ended')) return true;
+  const ref = refCam(), ar = w / h;
+  if (!ref.ar){
+    // La forma normal se toma cuando lleva un segundo estable (los primeros cuadros a veces llegan girados)
+    if (forma.vista && !otraForma(ar, forma.vista)) forma.veces++; else { forma.vista = ar; forma.veces = 0; }
+    if (forma.veces >= 30) ref.ar = ar;
+  }
+  else if (otraForma(ar, ref.ar) && forma.intentos < 2){ arreglarForma(); return foto.hay; }
+  if (foto.c.width !== w || foto.c.height !== h){ foto.c.width = w; foto.c.height = h; }
+  foto.x.drawImage(cam, 0, 0, w, h);
+  foto.hay = true; foto.n++;
+  return true;
 }
 function audioBase(){
   if (s.audio) return s.audio;
@@ -188,15 +292,15 @@ async function asegurarSeg(){
   }
 }
 function actualizarPersona(){
-  if (seg.estado !== 'listo' || !cam.videoWidth) return false;
+  if (seg.estado !== 'listo' || !foto.hay) return false;
   const ahora = performance.now();
-  if (ahora - seg.ultimo < 60 || cam.currentTime === seg.ultimoT) return seg.hay;   // unas 18 veces por segundo
-  seg.ultimoT = cam.currentTime; seg.ultimo = ahora;
-  const cw = cam.videoWidth, ch = cam.videoHeight;
+  if (ahora - seg.ultimo < 60 || foto.n === seg.ultimoT) return seg.hay;   // unas 18 veces por segundo
+  seg.ultimoT = foto.n; seg.ultimo = ahora;
+  const cw = foto.c.width, ch = foto.c.height;
   // Se analiza una copia pequeña de la cámara: mucho más liviano para el celular
   const k = Math.min(1, 384 / Math.max(cw, ch)), ew = Math.round(cw * k), eh = Math.round(ch * k);
   if (seg.chica.width !== ew || seg.chica.height !== eh){ seg.chica.width = ew; seg.chica.height = eh; }
-  seg.cctx.drawImage(cam, 0, 0, ew, eh);
+  seg.cctx.drawImage(foto.c, 0, 0, ew, eh);
   try {
     seg.obj.segmentForVideo(seg.chica, ahora, res => {
       const ms = res.confidenceMasks; if (!ms || !ms.length) return;
@@ -215,7 +319,7 @@ function actualizarPersona(){
       seg.mctx.putImageData(seg.img, 0, 0);
       if (seg.persona.width !== cw || seg.persona.height !== ch){ seg.persona.width = cw; seg.persona.height = ch; }
       const p = seg.pctx;
-      p.globalCompositeOperation = 'copy'; p.drawImage(cam, 0, 0, cw, ch);
+      p.globalCompositeOperation = 'copy'; p.drawImage(foto.c, 0, 0, cw, ch);
       p.globalCompositeOperation = 'destination-in'; p.imageSmoothingEnabled = true; p.drawImage(seg.mask, 0, 0, cw, ch);
       p.globalCompositeOperation = 'source-over';
       seg.hay = true;
@@ -275,8 +379,7 @@ function degradado(nombre){
 
 function dibujarVideo(x, y, w, h){
   const vw = vid.videoWidth, vh = vid.videoHeight; if (!vw) return;
-  const rx = A.vRecX / 100, ry = A.vRecY / 100;
-  const sx = vw * rx, sw = vw * (1 - 2 * rx), sy = vh * ry, sh = vh * (1 - 2 * ry);
+  const m = s.marcoV, sx = vw * m.x, sw = vw * m.w, sy = vh * m.y, sh = vh * m.h;
   if (A.vFondo === 'lleno'){ encuadre(vid, sx, sy, sw, sh, x, y, w, h, s.vT, false, 'llenar'); return; }
   if (A.vFondo === 'desenfocado') borroso(vid, sx, sy, sw, sh, x, y, w, h, false, 0.25);
   else if (A.vFondo === 'imagen' && extras.fondoVideo && extras.fondoVideo.ok) cubrir(extras.fondoVideo.el, x, y, w, h);
@@ -285,24 +388,37 @@ function dibujarVideo(x, y, w, h){
 }
 function fondoCam(x, y, w, h){
   const f = A.fondo;
-  if (f === 'desenfocado') borroso(cam, 0, 0, cam.videoWidth, cam.videoHeight, x, y, w, h, A.espejo, 0.1);
+  if (f === 'desenfocado') borroso(foto.c, 0, 0, foto.c.width, foto.c.height, x, y, w, h, A.espejo, 0.1);
   else if (DEGRADADOS[f]) cubrir(degradado(f), x, y, w, h);
   else if (f === 'galeria' && extras.fondoCam && extras.fondoCam.ok) cubrir(extras.fondoCam.el, x, y, w, h);
   else { ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h); }
 }
+// Cuánto se amplía una imagen de forma ar para llenar un espacio, comparado con verla entera
+const ampliacion = (ar, w, h) => Math.max(ar * h / w, w / h / ar);
+// Encuadre con el que se dibujó: se calcula aparte para no cambiar nunca el zoom que tú elegiste
+const uCam = { z: 1, x: 0, y: 0 };
 function dibujarCam(x, y, w, h, t){
-  const cw = cam.videoWidth, ch = cam.videoHeight; if (!cw) return;
+  const cw = foto.c.width, ch = foto.c.height; if (h <= 0) return;
+  const ar = cw / ch, ref = refCam().ar || ar;
+  // Si la cámara volvió con otra forma, se aleja lo necesario para que no te veas más cerca que antes
+  const comp = otraForma(ar, ref) ? Math.min(1, ampliacion(ref, w, h) / ampliacion(ar, w, h)) : 1;
   // Se puede alejar hasta verte completo; lo que sobra se rellena con tu misma imagen desenfocada
-  const zMin = Math.min(w / cw, h / ch) / Math.max(w / cw, h / ch);
-  if (t.z < zMin) t.z = zMin;
+  const zMin = 1 / ampliacion(ar, w, h);
+  uCam.z = Math.max(t.z * comp, zMin); uCam.x = t.x; uCam.y = t.y;
   const conFondo = A.fondo !== 'ninguno' && actualizarPersona();
-  if (!conFondo && t.z < 0.999) borroso(cam, 0, 0, cw, ch, x, y, w, h, A.espejo, 0.2);
+  if (!conFondo && uCam.z < 0.999) borroso(foto.c, 0, 0, cw, ch, x, y, w, h, A.espejo, 0.2);
   if (conFondo){
     fondoCam(x, y, w, h);
-    encuadre(seg.persona, 0, 0, cw, ch, x, y, w, h, t, A.espejo, 'llenar');
+    encuadre(seg.persona, 0, 0, seg.persona.width, seg.persona.height, x, y, w, h, uCam, A.espejo, 'llenar');
   } else {
-    encuadre(cam, 0, 0, cw, ch, x, y, w, h, t, A.espejo, 'llenar');
+    encuadre(foto.c, 0, 0, cw, ch, x, y, w, h, uCam, A.espejo, 'llenar');
   }
+  if (gesto && gesto.t === t){ t.z = uCam.z / comp; t.x = uCam.x; t.y = uCam.y; }
+}
+// Lo más lejos que se puede poner tu cámara ahora mismo
+function zMinCam(){
+  const h = s.topH > 20 ? H - s.topH : H, ar = refCam().ar;
+  return ar ? 1 / ampliacion(ar, W, h) : 0.3;
 }
 // Mientras el video aparece o se va, tu encuadre pasa suave del de "tú solo" al de pantalla dividida
 const camTmp = { z: 1, x: 0, y: 0 };
@@ -399,7 +515,7 @@ function dibujar(ahora){
 
   ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
   if (th > 0 && s.hasVideo) dibujarVideo(0, vy, W, th);
-  if (cam.readyState >= 2) dibujarCam(0, cy, W, ch, camT(th));
+  if (camCuadro()) dibujarCam(0, cy, W, ch, camT(th));
   if (th > 4 && th < H - 4){ ctx.fillStyle = '#ffffff'; ctx.fillRect(0, (A.arriba ? H - th : th) - 2, W, 4); }
   dibujarSubs(cy, ch);
   dibujarMarca();
@@ -441,12 +557,14 @@ function iniciarGesto(){
   const pts = [...dedos.values()];
   const zona = gesto ? gesto.zona : zonaEn(pts[0]);
   const t = zona === 'video' ? s.vT : camActual();
+  if (t !== s.vT && foto.hay){ t.x = uCam.x; t.y = uCam.y; }   // desde donde se ve ahora
   gesto = { zona, t, z0: t.z, x0: t.x, y0: t.y, c0: centro(pts), d0: dist(pts) };
 }
 const centro = p => p.length > 1 ? { x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 } : p[0];
 const dist = p => p.length > 1 ? Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) : 0;
 
 cv.addEventListener('pointerdown', e => {
+  if (!s.camStream && !camAbriendo) abrirCamara().catch(() => {});
   cv.setPointerCapture(e.pointerId);
   dedos.set(e.pointerId, aLienzo(e));
   if (dedos.size === 1){
@@ -487,7 +605,7 @@ cv.addEventListener('pointercancel', soltar);
 function cargarVideo(f){
   s.vidBlob = f;
   ponerFuente();
-  s.hasVideo = true; s.ended = false; s.solo = false; s.vT = { z: 1, x: 0, y: 0 }; ocultarFin();
+  s.hasVideo = true; s.ended = false; s.solo = false; s.vT = { z: 1, x: 0, y: 0 }; s.marcoV = { x: 0, y: 0, w: 1, h: 1 }; ocultarFin();
   audioBase();
   actualizar();
 }
@@ -634,11 +752,12 @@ function actualizar(){
   $('soloTxt').textContent = enPausa && s.solo ? 'Ver video' : 'Yo solo';
   $('quitar').disabled = !!s.rec;
   $('ladoVideo').hidden = !!s.rec; $('repetirToma').hidden = !s.rec;
+  $('recortar').classList.toggle('on', s.marcoV.w < 0.995 || s.marcoV.h < 0.995);
 
   let aviso = '';
   if (!s.camStream && enEstudio() && !cam.srcObject) aviso = 'Abriendo la cámara…';
   else if (!s.hasVideo && !s.rec) aviso = 'Toca Video para elegir de tu galería el video que vas a comentar.';
-  if (!$('aviso').textContent.startsWith('Permite')) $('aviso').textContent = aviso;
+  if (!AVISO_CAM.test($('aviso').textContent)) $('aviso').textContent = aviso;
 
   // Etiqueta: así sabes qué está pasando sin leer instrucciones
   let et = '';
@@ -670,7 +789,8 @@ function elegirFormato(){
 }
 async function empezar(){
   if (!window.MediaRecorder){ toast('Este teléfono no permite grabar desde el navegador. Actualiza a iOS 15 o más nuevo.'); return; }
-  if (!s.camStream){ toast('Primero permite la cámara.'); try { await abrirCamara(); } catch (e){} if (!s.camStream) return; }
+  if (s.camStream && s.faltaMic){ try { await abrirCamara(); } catch (e){} }   // el micrófono quedó suelto por una llamada
+  if (!s.camStream){ toast('Abriendo la cámara…'); try { await abrirCamara(); } catch (e){} if (!s.camStream) return; }
   await despertarAudio();
   const a = audioBase();
   if (s.hasVideo){ vid.pause(); s.ended = false; await alInicio(); }   // cada toma empieza con el video desde el principio
@@ -1055,7 +1175,7 @@ $$('[data-cerrar]').forEach(b => b.onclick = cerrarHoja);
   cab.addEventListener('pointerup', fin); cab.addEventListener('pointercancel', fin);
 })();
 
-const FORMATO = { volVideo: v => v + '%', volVoz: v => v + '%', vTam: v => v + '%', vRecX: v => v + '%', vRecY: v => v + '%', 'marca.tam': v => v, 'marca.op': v => v + '%' };
+const FORMATO = { volVideo: v => v + '%', volVoz: v => v + '%', vTam: v => v + '%', 'marca.tam': v => v, 'marca.op': v => v + '%' };
 function pintarControles(){
   $$('[data-a]').forEach(el => {
     const v = leer(el.dataset.a);
@@ -1092,14 +1212,22 @@ $$('[data-a]').forEach(el => {
 });
 $('espacio').oninput = e => { A.split = 1 - e.target.value / 100; guardar(); pintarControles(); };
 $('zVid').oninput = e => { s.vT.z = e.target.value / 100; pintarControles(); };
-$('zCam').oninput = e => { camActual().z = e.target.value / 100; guardar(); pintarControles(); };
+$('zCam').oninput = e => { camActual().z = Math.max(e.target.value / 100, zMinCam()); guardar(); pintarControles(); };
 $('centrarVid').onclick = () => { s.vT = { z: 1, x: 0, y: 0 }; pintarControles(); };
 $('centrarCam').onclick = () => { A.cT = { z: 1, x: 0, y: 0 }; A.cF = { z: zoomSolo(A.soloEncuadre), x: 0, y: 0 }; guardar(); pintarControles(); };
-$('quitarRecortes').onclick = () => { A.vRecX = 0; A.vRecY = 0; guardar(); pintarControles(); };
+// Recortar el marco del video que comentas
+function recortarVideo(){
+  if (!s.hasVideo){ toast('Primero elige un video.'); return; }
+  abrirRecorte(vid, s.marcoV, m => {
+    s.marcoV = m; s.vT = { z: 1, x: 0, y: 0 }; pintarControles(); actualizar();
+    toast(marcoEsEntero(m) ? 'El video se ve entero.' : 'Marco recortado ✔', 1400);
+  });
+}
+$('recortar').onclick = $('recortarVideo').onclick = recortarVideo;
 $('restablecer').onclick = () => {
   if (!confirm('¿Volver todos los ajustes a como venían? Tus grabaciones no se borran.')) return;
   const facingAntes = A.facing, ecoAntes = A.eco, ruidoAntes = A.ruido;
-  A = copia(PRED); s.vT = { z: 1, x: 0, y: 0 }; guardar(); aplicarVolumen();
+  A = copia(PRED); s.vT = { z: 1, x: 0, y: 0 }; s.marcoV = { x: 0, y: 0, w: 1, h: 1 }; guardar(); aplicarVolumen();
   if (!A.subs.on) subsParar();
   if (enEstudio() && (facingAntes !== A.facing || ecoAntes !== A.eco || ruidoAntes !== A.ruido)) abrirCamara().catch(() => {});
   pintarControles(); actualizar(); toast('Ajustes restablecidos.');
@@ -1110,7 +1238,7 @@ const zoomSolo = k => k === 'cerca' ? 1.6 : 1;
 
 // Botones − y + sobre la imagen: acercan o alejan tu cámara
 function zoomCam(f){
-  const t = camActual(); t.z = limitar(Math.round(t.z * f * 100) / 100, 0.3, 6);
+  const t = camActual(); t.z = limitar(Math.round(t.z * f * 100) / 100, zMinCam(), 6);
   if (Math.abs(t.z - 1) < 0.04) t.z = 1;
   guardar(); pintarControles();
 }
@@ -1235,7 +1363,7 @@ async function entrarEstudio(){
   if (A.subs.on) subsIniciar();
 }
 function salirEstudio(){
-  detener(); vid.pause(); pararCamara(); cam.srcObject = null; subsParar(); cerrarHoja(); ocultarFin(); pantallaEncendida(false);
+  detener(); vid.pause(); pararCamara(); cam.srcObject = null; foto.hay = false; seg.hay = false; subsParar(); cerrarHoja(); ocultarFin(); pantallaEncendida(false);
   mostrar('inicio');
 }
 $('volver').onclick = () => {
@@ -1251,9 +1379,9 @@ document.addEventListener('visibilitychange', () => {
     if (s.audio) despertarAudio();
     if (enEstudio()){
       pantallaEncendida(true);
-      // Al volver a la app la cámara a veces queda apagada: se vuelve a abrir sola
-      const muerta = !s.camStream || s.camStream.getVideoTracks().some(t => t.readyState === 'ended');
-      if (muerta) abrirCamara().catch(() => {}); else if (cam.paused) cam.play().catch(() => {});
+      // Tras una llamada o un bloqueo la cámara puede volver apagada o más cerca: se abre de nuevo desde cero,
+      // igual que si cerraras y abrieras la app, con el zoom que tú tenías
+      forma.intentos = 0; abrirCamara().catch(() => {});
     }
   }
 });

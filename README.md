@@ -13,13 +13,13 @@ Tiene las opciones del estudio de escritorio, ordenadas para el celular:
 - **Fondo**: pone un fondo detrás de ti recortando tu silueta (borroso, grafito, dorado, noche o una foto o video de tu galería).
 - **Ajustes**: todo lo demás, en pestañas.
 
-**Barra del video** (aparece al elegir un video): quitar el video, adelantar o retroceder, y en pausa el botón para salir tú solo o ver el video.
+**Barra del video** (aparece al elegir un video): recortar el marco (esquinas con los dedos, o 9:16, 4:5, 1:1 y 16:9), quitar el video, adelantar o retroceder, y en pausa el botón para salir tú solo o ver el video.
 
 **Ajustes**
 - *Grabación*: introducción, qué pasa al pausar (sales tú solo o el video se queda quieto), dónde sales tú, cámara, espejo y restablecer todo.
 - *Encuadre*: tu espacio en pantalla dividida, zoom del video y de tu cámara, centrar, y cómo te ves cuando sales tú solo (cerca, normal o lejos).
 - *Sonido*: volumen del video, volumen de tu voz, medidor del micrófono, evitar que el video se oiga doble y reducir ruido.
-- *Video*: fondo detrás del video (llenar, negro, borroso o una imagen), tamaño del video y recortes de los lados y de arriba y abajo.
+- *Video*: fondo detrás del video (llenar, negro, borroso o una imagen), tamaño del video y recorte del marco.
 - *Tu fondo*: el mismo de la barra de la derecha.
 - *Marca de agua*: texto (sombra, contorno o caja) o tu logo, con posición, tamaño y opacidad. Queda en todas tus grabaciones.
 - *Subtítulos*: lo que dices aparece escrito y queda en la grabación (usa el reconocimiento de voz del celular).
@@ -28,7 +28,8 @@ Mientras ajustas, la vista previa se achica encima de la hoja para que veas el r
 
 **Editor de video** (botón **Editar** al terminar una toma, en cada grabación o con "Editar un video de mi galería")
 - **Subtítulos automáticos** desde el principio: se crean solos al abrir el editor con Whisper, que corre en el mismo celular. La primera vez descarga el reconocedor de voz (unos 77 MB) y después funciona sin internet. Se puede corregir cada frase y elegir estilo (blanco, amarillo, caja, karaoke), posición y tamaño.
-- **Recortar** el principio y el final (asas de la tira o botones "Empieza aquí" / "Termina aquí").
+- **Marco**: elige qué parte de la imagen se queda.
+- **Cortar** el principio y el final (asas de la tira o botones "Empieza aquí" / "Termina aquí").
 - **Texto** encima (título, caja, neón o cómic), **velocidad** de 0,5x a 2x sin cambiar el tono, **filtros** (vívido, cálido, frío, brillante, vintage, drama, B/N) y **volumen** hasta 200%.
 - **Guardar** crea un video nuevo en "Tus grabaciones" con todo puesto; el original no se toca.
 
