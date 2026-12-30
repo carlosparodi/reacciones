@@ -517,7 +517,7 @@ function crearSubs(otraVez){
     catch (e){ return fallo('No se pudo leer el sonido de este video.'); }
     if (!vivo()) return;
     if (!window.Worker || !window.WebAssembly) return fallo('Este celular no puede crear subtítulos automáticos. Actualízalo o prueba en Chrome.');
-    try { trabajador = new Worker('subtitulos-worker.js?v=9', { type: 'module' }); }
+    try { trabajador = new Worker('subtitulos-worker.js?v=10', { type: 'module' }); }
     catch (e){ return fallo('Este celular no puede crear subtítulos automáticos. Actualízalo o prueba en Chrome.'); }
     const parciales = [];
     trabajador.onmessage = m => {

@@ -1,10 +1,10 @@
 // Guarda la app en el teléfono para que abra sin internet.
 // Al cambiar cualquier archivo, sube el número de VERSION para que los teléfonos tomen la nueva.
-const VERSION = 'reacciones-v12';
+const VERSION = 'reacciones-v13';
 const LETRAS = 'reacciones-letras';
 const MODELOS = 'reacciones-modelos';   // recorte de silueta (MediaPipe) y Whisper, se guardan la primera vez
 const WHISPER = 'transformers-cache';   // el modelo de subtítulos (lo guarda la librería misma)
-const ARCHIVOS = ['./', 'index.html', 'app.js?v=9', 'recorte.js?v=9', 'editor.js?v=9', 'subtitulos-worker.js?v=9', 'estilos.css?v=9', 'manifest.webmanifest',
+const ARCHIVOS = ['./', 'index.html', 'app.js?v=10', 'recorte.js?v=10', 'editor.js?v=10', 'subtitulos-worker.js?v=10', 'estilos.css?v=10', 'manifest.webmanifest',
   'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png'];
 
 self.addEventListener('install', e => {

@@ -28,7 +28,10 @@ const PRED = {
   soloEncuadre: 'normal',
   cT: { z: 1, x: 0, y: 0 }, // tu cámara en pantalla dividida
   cF: { z: 1, x: 0, y: 0 }, // tu cámara cuando sales tú solo
-  volVideo: 80, volVoz: 100, eco: true, ruido: false,
+  volVideo: 80, volVoz: 100, ruido: false,
+  eco: false,               // quitar el eco apaga tu voz mientras suena el video: solo si se pide
+  prioridad: true,          // bajar el video mientras hablas
+  volParlante: 60,          // qué tan duro suena el video en el celular (no cambia la grabación)
   vFondo: 'lleno', vTam: 92,
   fondo: 'ninguno',
   marca: { on: false, tipo: 'texto', texto: '', estilo: 'sombra', pos: 'br', tam: 24, op: 85 },
@@ -45,6 +48,8 @@ function mezclar(base, extra){
 }
 let A = copia(PRED);
 try { const g = JSON.parse(localStorage.getItem('ajustes-v2') || 'null'); if (g) mezclar(A, g); } catch (e){}
+// Antes "quitar el eco" venía encendido y borraba la voz: se apaga una sola vez en los celulares que ya tenían la app
+try { if (!localStorage.getItem('voz-v13')){ A.eco = false; localStorage.setItem('voz-v13', '1'); localStorage.setItem('ajustes-v2', JSON.stringify(A)); } } catch (e){}
 let guardarT;
 function guardar(){
   clearTimeout(guardarT);
@@ -165,14 +170,23 @@ function reabrirPronto(st){
 }
 // Si solo se corta el micrófono, se reconecta solo él: la imagen no se toca
 function vigilarMic(st, pista){
-  pista.addEventListener('ended', () => setTimeout(async () => {
-    if (s.camStream !== st || !enEstudio() || document.hidden) return;
-    try {
-      const n = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: A.eco, noiseSuppression: A.ruido, autoGainControl: true } })).getAudioTracks()[0];
-      if (s.camStream !== st){ n.stop(); return; }
-      st.removeTrack(pista); st.addTrack(n); vigilarMic(st, n); conectarMic();
-    } catch (e){ s.faltaMic = true; }
+  pista.addEventListener('ended', () => setTimeout(() => {
+    if (s.camStream !== st || !enEstudio() || document.hidden || !st.getAudioTracks().includes(pista)) return;
+    reconectarMic(st);
   }, 2000));
+}
+async function reconectarMic(st){
+  if (voz.ocupado) return true;
+  voz.ocupado = true;
+  try {
+    st.getAudioTracks().forEach(t => t.stop());
+    const n = (await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: A.eco, noiseSuppression: A.ruido, autoGainControl: true } })).getAudioTracks()[0];
+    if (s.camStream !== st){ n.stop(); return true; }
+    st.getAudioTracks().forEach(t => st.removeTrack(t));
+    st.addTrack(n); s.faltaMic = false; vigilarMic(st, n); conectarMic();
+    return true;
+  } catch (e){ s.faltaMic = true; return false; }
+  finally { voz.ocupado = false; }
 }
 function pararCamara(){
   if (s.camStream) s.camStream.getTracks().forEach(t => t.stop());
@@ -226,12 +240,20 @@ function audioBase(){
   if (s.audio) return s.audio;
   const ac = new (window.AudioContext || window.webkitAudioContext)();
   const dest = ac.createMediaStreamDestination();
-  const vidGain = ac.createGain();
-  vidGain.connect(dest); vidGain.connect(ac.destination);   // el video suena por el parlante y queda en la grabación
-  ac.createMediaElementSource(vid).connect(vidGain);
-  const micGain = ac.createGain(); micGain.connect(dest);
+  // Video: baja (baja) mientras hablas; de ahí va a la grabación y, con su propio volumen, al parlante
+  const baja = ac.createGain(), vidGain = ac.createGain(), parlante = ac.createGain();
+  ac.createMediaElementSource(vid).connect(baja); baja.connect(vidGain);
+  vidGain.connect(dest); vidGain.connect(parlante); parlante.connect(ac.destination);
+  // Tu voz: sin retumbos, con su volumen y emparejada para que lo que dices bajito también se oiga
+  const graves = ac.createBiquadFilter(); graves.type = 'highpass'; graves.frequency.value = 85;
+  const micGain = ac.createGain(), nivelar = ac.createDynamicsCompressor();
+  nivelar.threshold.value = -26; nivelar.knee.value = 12; nivelar.ratio.value = 4; nivelar.attack.value = 0.005; nivelar.release.value = 0.2;
+  graves.connect(micGain); micGain.connect(nivelar); nivelar.connect(dest);
   const medidor = ac.createAnalyser(); medidor.fftSize = 512; micGain.connect(medidor);
-  s.audio = { ac, dest, vidGain, micGain, medidor, datos: new Uint8Array(512), micSrc: null };
+  // Para saber si hablas: el micrófono tal como llega, comparado con lo que sale por el parlante
+  const oidoMic = ac.createAnalyser(), oidoVid = ac.createAnalyser(); oidoMic.fftSize = oidoVid.fftSize = 2048;
+  parlante.connect(oidoVid);
+  s.audio = { ac, dest, baja, vidGain, parlante, graves, micGain, medidor, oidoMic, oidoVid, muestras: new Float32Array(2048), datos: new Uint8Array(512), micSrc: null };
   aplicarVolumen();
   return s.audio;
 }
@@ -239,13 +261,53 @@ function aplicarVolumen(){
   if (!s.audio) return;
   s.audio.vidGain.gain.value = A.volVideo / 100;
   s.audio.micGain.gain.value = A.volVoz / 100;
+  s.audio.parlante.gain.value = A.volParlante / 100;
 }
+// Tu voz primero: mientras hablas, el video baja, y vuelve cuando te callas. El micrófono también oye el parlante,
+// así que se aprende cuánto se cuela (fuga) y solo cuenta como voz lo que pasa claramente de ahí.
+const voz = { mic: 0, vid: 0, fuga: 0.3, hasta: 0, hablando: false, mudoDesde: 0, vivo: false, intentos: 0, ultimo: 0, ocupado: false };
+function nivel(an){
+  const d = s.audio.muestras; an.getFloatTimeDomainData(d);
+  let t = 0; for (let i = 0; i < d.length; i++) t += d[i] * d[i];
+  return Math.sqrt(t / d.length);
+}
+function vigilarVoz(){
+  const a = s.audio;
+  if (!a || !enEstudio() || document.hidden || a.ac.state !== 'running') { voz.mudoDesde = 0; return; }
+  const ahora = performance.now(), mic = a.micSrc ? nivel(a.oidoMic) : 0, v = nivel(a.oidoVid);
+  // El sonido del parlante tarda en volver por el micrófono: se recuerda el nivel un momento
+  voz.vid = Math.max(v, voz.vid * 0.85); voz.mic = Math.max(mic, voz.mic * 0.7);
+  if (voz.vid > 0.01){
+    const r = voz.mic / voz.vid;
+    voz.fuga = r < voz.fuga ? voz.fuga + (r - voz.fuga) * 0.15 : Math.min(2, voz.fuga * 1.003);
+  }
+  if (mic > 0.012 + voz.fuga * voz.vid * 2) voz.hasta = ahora + 700;
+  const hablando = A.prioridad && ahora < voz.hasta;
+  if (hablando !== voz.hablando){
+    voz.hablando = hablando;
+    a.baja.gain.setTargetAtTime(hablando ? 0.3 : 1, a.ac.currentTime, hablando ? 0.05 : 0.3);
+  }
+  // Micrófono mudo mientras grabas (silencio total o cortado por el celular): se reconecta solo
+  if (!s.rec || !s.camStream || camAbriendo || voz.ocupado){ voz.mudoDesde = 0; if (!s.rec) voz.intentos = 0; return; }
+  if (mic > 0) voz.vivo = true;
+  const p = s.camStream.getAudioTracks()[0], cortado = !p || p.muted || p.readyState !== 'live';
+  if (p && !p.muted && p.readyState === 'live' && mic > 0){ voz.mudoDesde = 0; return; }
+  if (!voz.mudoDesde){ voz.mudoDesde = ahora; return; }
+  // Si ya se te oyó y no está cortado, un silencio total puede ser solo que estás callado: se espera más
+  if (ahora - voz.mudoDesde > (cortado || !voz.vivo ? 2000 : 12000) && ahora - voz.ultimo > 5000 && voz.intentos < 3){
+    voz.intentos++; voz.ultimo = ahora; voz.mudoDesde = 0;
+    reconectarMic(s.camStream).then(ok => {
+      if (!ok || voz.intentos === 3) toast('⚠ No se está oyendo tu micrófono. Termina la grabación, cierra otras apps que lo usen y abre la app otra vez.', 7000);
+    });
+  }
+}
+setInterval(vigilarVoz, 50);
 function conectarMic(){
-  const a = audioBase();
+  const a = audioBase(); voz.vivo = false;
   if (a.micSrc){ try { a.micSrc.disconnect(); } catch (e){} a.micSrc = null; }
   if (s.camStream && s.camStream.getAudioTracks().length){
     a.micSrc = a.ac.createMediaStreamSource(new MediaStream(s.camStream.getAudioTracks()));
-    a.micSrc.connect(a.micGain);
+    a.micSrc.connect(a.graves); a.micSrc.connect(a.oidoMic);
   }
 }
 // iPhone deja el audio "suspendido" o "interrumpido" al salir de la app, con una llamada o al bloquear la
@@ -1292,7 +1354,7 @@ $$('[data-cerrar]').forEach(b => b.onclick = cerrarHoja);
   cab.addEventListener('pointerup', fin); cab.addEventListener('pointercancel', fin);
 })();
 
-const FORMATO = { volVideo: v => v + '%', volVoz: v => v + '%', vTam: v => v + '%', 'marca.tam': v => v, 'marca.op': v => v + '%' };
+const FORMATO = { volVideo: v => v + '%', volParlante: v => v + '%', volVoz: v => v + '%', vTam: v => v + '%', 'marca.tam': v => v, 'marca.op': v => v + '%' };
 function pintarControles(){
   $$('[data-a]').forEach(el => {
     const v = leer(el.dataset.a);
@@ -1371,7 +1433,7 @@ function alCambiar(k, v){
     case 'eco': case 'ruido':
       if (enEstudio()){ abrirCamara().catch(() => {}); toast(s.rec ? 'Cambiado. La cámara se reinicia un momento.' : 'Cambiado.'); }
       break;
-    case 'volVideo': case 'volVoz': aplicarVolumen(); break;
+    case 'volVideo': case 'volVoz': case 'volParlante': aplicarVolumen(); break;
     case 'soloEncuadre': A.cF = { z: zoomSolo(v), x: 0, y: 0 }; if (s.topH > 20) toast('Lo verás cuando salgas tú solo.'); break;
     case 'vFondo':
       if (v === 'lleno') s.vT.z = Math.max(1, s.vT.z);

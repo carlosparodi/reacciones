@@ -18,7 +18,7 @@ Tiene las opciones del estudio de escritorio, ordenadas para el celular:
 **Ajustes**
 - *Grabación*: introducción, qué pasa al pausar (sales tú solo o el video se queda quieto), dónde sales tú, cámara, espejo y restablecer todo.
 - *Encuadre*: tu espacio en pantalla dividida, zoom del video y de tu cámara, centrar, y cómo te ves cuando sales tú solo (cerca, normal o lejos).
-- *Sonido*: volumen del video, volumen de tu voz, medidor del micrófono, evitar que el video se oiga doble y reducir ruido.
+- *Sonido*: volumen del video y de tu voz en la grabación, volumen del parlante, bajar el video cuando hablas, medidor del micrófono, evitar que el video se oiga doble (apagado de fábrica: puede borrar tu voz mientras suena el video) y reducir ruido.
 - *Video*: fondo detrás del video (llenar, negro, borroso o una imagen), tamaño del video y recorte del marco.
 - *Tu fondo*: el mismo de la barra de la derecha.
 - *Marca de agua*: texto (sombra, contorno o caja) o tu logo, con posición, tamaño y opacidad. Queda en todas tus grabaciones.

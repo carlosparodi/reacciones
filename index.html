@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="estilos.css?v=9">
+<link rel="stylesheet" href="estilos.css?v=10">
 </head>
 <body>
 
@@ -248,10 +248,13 @@
 
       <!-- Sonido -->
       <section data-panel="sonido" hidden>
-        <label class="campo"><span>Volumen del video <output data-de="volVideo"></output></span><input type="range" min="0" max="100" data-a="volVideo"></label>
+        <label class="campo"><span>Volumen del video en la grabación <output data-de="volVideo"></output></span><input type="range" min="0" max="100" data-a="volVideo"></label>
         <label class="campo"><span>Volumen de tu voz en la grabación <output data-de="volVoz"></output></span><input type="range" min="0" max="200" data-a="volVoz"></label>
+        <label class="campo"><span>Volumen del parlante mientras grabas <output data-de="volParlante"></output></span><input type="range" min="0" max="100" data-a="volParlante"></label>
+        <p class="nota">Entre más bajo suene el video en el celular, más clara queda tu voz. No cambia el volumen del video en la grabación.</p>
+        <label class="op"><span><b>Bajar el video cuando hablo</b><small>Tu voz queda por encima. El video vuelve a subir cuando te callas.</small></span><input type="checkbox" class="sw" data-a="prioridad"></label>
         <div class="medidor"><span>Nivel de tu micrófono</span><div class="m"><i id="medidor"></i></div></div>
-        <label class="op"><span><b>Evitar que el video se oiga doble</b><small>Si el video suena por el parlante, el micrófono lo capta otra vez. Esto quita ese eco. Con audífonos no hace falta.</small></span><input type="checkbox" class="sw" data-a="eco"></label>
+        <label class="op"><span><b>Evitar que el video se oiga doble</b><small>Si el video suena por el parlante, el micrófono lo capta otra vez. Esto quita ese eco, pero <b>puede borrar tu voz mientras suena el video</b>. Mejor usa audífonos y déjalo apagado.</small></span><input type="checkbox" class="sw" data-a="eco"></label>
         <label class="op"><span><b>Reducir ruido de fondo</b><small>Quita ruidos constantes como un ventilador, pero puede dejar la voz más opaca.</small></span><input type="checkbox" class="sw" data-a="ruido"></label>
         <p class="nota">Con audífonos tu voz y el video se oyen más limpios.</p>
       </section>
@@ -458,8 +461,8 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=9"></script>
-<script src="recorte.js?v=9"></script>
-<script src="editor.js?v=9"></script>
+<script src="app.js?v=10"></script>
+<script src="recorte.js?v=10"></script>
+<script src="editor.js?v=10"></script>
 </body>
 </html>
