@@ -71,7 +71,7 @@ function toast(msg, ms = 2600){
   clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, ms);
 }
 const fmt = sec => { sec = Math.max(0, sec | 0); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
-function mostrar(id){ ['inicio', 'enlace', 'estudio', 'visor', 'editor'].forEach(p => $(p).hidden = p !== id); }
+function mostrar(id){ ['inicio', 'enlace', 'estudio', 'visor', 'editor'].forEach(p => $(p).hidden = p !== id); if (id === 'inicio') pintarEliminar(); }
 const enEstudio = () => !$('estudio').hidden;
 
 // Imagen o video guardado (logo, fondos): se carga desde un Blob
@@ -330,18 +330,26 @@ function actualizarPersona(){
 
 /* ---------------- Dibujo ---------------- */
 // Dibuja src (recortado a sx,sy,sw,sh) dentro del rectángulo. 'llenar' recorta para llenar; 'entero' lo deja completo.
-function encuadre(src, sx, sy, sw, sh, rx, ry, rw, rh, t, espejo, modo, escala = 1){
+function encuadre(src, sx, sy, sw, sh, rx, ry, rw, rh, t, espejo, modo, escala = 1, libre = false){
   if (!sw || !sh || rw <= 0 || rh <= 0) return;
   const base = modo === 'entero' ? Math.min(rw / sw, rh / sh) : Math.max(rw / sw, rh / sh);
   const k = base * t.z * escala, dw = sw * k, dh = sh * k;
   const mx = Math.abs(dw - rw) / 2, my = Math.abs(dh - rh) / 2;
-  t.x = limitar(t.x, -mx, mx); t.y = limitar(t.y, -my, my);
+  if (libre){ t.x = moverLibre(t.x, mx, (dw + rw) / 2 - Math.min(dw, rw) * 0.2); t.y = moverLibre(t.y, my, (dh + rh) / 2 - Math.min(dh, rh) * 0.2); }
+  else { t.x = limitar(t.x, -mx, mx); t.y = limitar(t.y, -my, my); }
   const dx = rx + (rw - dw) / 2 + t.x, dy = ry + (rh - dh) / 2 + t.y;
   ctx.save();
   ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip();
   if (espejo){ ctx.translate(rx * 2 + rw, 0); ctx.scale(-1, 1); }
   ctx.drawImage(src, sx, sy, sw, sh, dx, dy, dw, dh);
   ctx.restore();
+}
+// El video se mueve hacia cualquier lado; siempre queda visible al menos una quinta parte para poder agarrarlo.
+// Cerca del borde se pega solo, para que no quede una rendija sin querer.
+function moverLibre(v, borde, tope){
+  const a = Math.abs(v), sg = v < 0 ? -1 : 1;
+  if (a > borde && a < borde + 45) return borde * sg;
+  return Math.min(a, Math.max(borde, tope)) * sg;
 }
 function cubrir(el, rx, ry, rw, rh){
   const [w, h] = tamDe(el); if (!w || !h) return;
@@ -380,11 +388,16 @@ function degradado(nombre){
 function dibujarVideo(x, y, w, h){
   const vw = vid.videoWidth, vh = vid.videoHeight; if (!vw) return;
   const m = s.marcoV, sx = vw * m.x, sw = vw * m.w, sy = vh * m.y, sh = vh * m.h;
-  if (A.vFondo === 'lleno'){ encuadre(vid, sx, sy, sw, sh, x, y, w, h, s.vT, false, 'llenar'); return; }
+  if (A.vFondo === 'lleno'){
+    // Si lo moviste y ya no tapa todo su espacio, lo que sobra se rellena con el mismo video borroso
+    const k = Math.max(w / sw, h / sh) * s.vT.z;
+    if (Math.abs(s.vT.x) > (sw * k - w) / 2 + 0.5 || Math.abs(s.vT.y) > (sh * k - h) / 2 + 0.5) borroso(vid, sx, sy, sw, sh, x, y, w, h, false, 0.25);
+    encuadre(vid, sx, sy, sw, sh, x, y, w, h, s.vT, false, 'llenar', 1, true); return;
+  }
   if (A.vFondo === 'desenfocado') borroso(vid, sx, sy, sw, sh, x, y, w, h, false, 0.25);
   else if (A.vFondo === 'imagen' && extras.fondoVideo && extras.fondoVideo.ok) cubrir(extras.fondoVideo.el, x, y, w, h);
   else { ctx.fillStyle = '#000'; ctx.fillRect(x, y, w, h); }
-  encuadre(vid, sx, sy, sw, sh, x, y, w, h, s.vT, false, 'entero', A.vTam / 100);
+  encuadre(vid, sx, sy, sw, sh, x, y, w, h, s.vT, false, 'entero', A.vTam / 100, true);
 }
 function fondoCam(x, y, w, h){
   const f = A.fondo;
@@ -629,12 +642,44 @@ async function recargarVideo(){
   await listoPara('loadeddata', 3000);
   if (t > 0.05){ vid.currentTime = t; await listoPara('seeked', 1500); }
 }
-// Reproduce aunque el celular se haya trabado: reactiva el audio, reintenta y, si hace falta, recarga el video
-async function reproducir(){
+// El celular solo deja sonar un video si se le da play en el mismo instante del toque. Al grabar hay esperas antes
+// (cámara, audio, volver al inicio), así que el permiso se toma aquí, apenas tocas.
+function permisoDelToque(){
+  const a = audioBase();
+  if (a.ac.state !== 'running') a.ac.resume().catch(() => {});
+  if (s.hasVideo && vid.paused){ const p = vid.play(); if (p) p.catch(() => {}); vid.pause(); }
+}
+// El audio puede decir "running" y estar trabado (iPhone, al encender el micrófono): se apaga y se vuelve a prender
+async function reiniciarAudio(){
+  const { ac } = audioBase();
+  try { await Promise.race([ac.suspend(), espera(400)]); } catch (e){}
   await despertarAudio();
-  try { await vid.play(); return true; } catch (e){}
-  try { await new Promise(ok => setTimeout(ok, 120)); await vid.play(); return true; } catch (e){}
-  try { await recargarVideo(); await vid.play(); return true; } catch (e){}
+}
+// Da play y comprueba que de verdad avance: a veces el celular acepta el play y deja el video quieto, o nunca responde
+async function playSeguro(sigue){
+  let fallo = false;
+  const t0 = vid.currentTime, p = vid.play();
+  if (p) p.catch(() => { fallo = true; });
+  for (let i = 0; i < 30 && sigue(); i++){
+    await espera(50);
+    if (fallo) return false;
+    if (vid.ended || (!vid.paused && !vid.seeking && vid.currentTime > t0 + 0.02)) return true;
+  }
+  return false;
+}
+// Reproduce aunque el celular se haya trabado: reactiva el audio, reintenta y, si hace falta, recarga el video.
+// Devuelve false solo si no se pudo; si mientras tanto pausaste, terminaste o saliste, deja de insistir.
+let turnoPlay = 0;
+async function reproducir(){
+  const yo = ++turnoPlay, rec = s.rec;
+  const sigue = () => yo === turnoPlay && s.rec === rec && s.hasVideo && enEstudio() && !document.hidden;
+  for (const arreglo of [despertarAudio, reiniciarAudio, recargarVideo]){
+    await arreglo();
+    if (!sigue()) return true;
+    if (await playSeguro(sigue)) return true;
+    if (!sigue()) return true;
+  }
+  vid.pause();
   return false;
 }
 $('archivo').onchange = e => {
@@ -669,7 +714,7 @@ async function alternarVideo(){
       s.ended = false; s.solo = false;
       if (!await reproducir()) toast('No se pudo reproducir este video. Vuelve a elegirlo.');
     } else {
-      vid.pause();
+      turnoPlay++; vid.pause();
       s.solo = A.pausa === 'completa';
     }
   } finally { alternando = false; actualizar(); }
@@ -773,7 +818,7 @@ function actualizar(){
   $('rIntro').classList.toggle('on', A.intro); $('rIntro').classList.toggle('off', !A.intro);
   $('rFondo').classList.toggle('on', A.fondo !== 'ninguno');
 
-  let pista = 'Mueve y haz zoom con los dedos. Arrastra la línea blanca para cambiar el tamaño. Doble toque restablece.';
+  let pista = 'Arrastra el video o tu cámara para cualquier lado y haz zoom con los dedos. Arrastra la línea blanca para cambiar el tamaño. Doble toque restablece.';
   if (s.rec && s.hasVideo){
     pista = sonando ? 'Toca ▶ para pausar y opinar.' : s.ended ? 'Cierra con tu conclusión y toca el botón rojo para terminar.' : 'Toca ▶ para que aparezca el video.';
   } else if (s.rec) pista = 'Grabando. Toca el botón rojo para terminar.';
@@ -787,13 +832,24 @@ function elegirFormato(){
               'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
   return op.find(m => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
 }
+let empezando = false;
 async function empezar(){
+  if (empezando || s.rec) return;   // un segundo toque mientras arranca no abre otra grabación
+  empezando = true;
+  try { permisoDelToque(); await empezarToma(); }
+  catch (e){
+    if (s.lienzoPista && !s.rec){ s.lienzoPista.stop(); s.lienzoPista = null; }
+    toast(`No se pudo empezar a grabar (${e.name || 'error'}). Cierra la app y vuelve a abrirla.`, 5000);
+  } finally { empezando = false; }
+}
+async function empezarToma(){
   if (!window.MediaRecorder){ toast('Este teléfono no permite grabar desde el navegador. Actualiza a iOS 15 o más nuevo.'); return; }
   if (s.camStream && s.faltaMic){ try { await abrirCamara(); } catch (e){} }   // el micrófono quedó suelto por una llamada
   if (!s.camStream){ toast('Abriendo la cámara…'); try { await abrirCamara(); } catch (e){} if (!s.camStream) return; }
   await despertarAudio();
   const a = audioBase();
   if (s.hasVideo){ vid.pause(); s.ended = false; await alInicio(); }   // cada toma empieza con el video desde el principio
+  if (!enEstudio()) return;
   if (s.lienzoPista) s.lienzoPista.stop();   // la captura anterior se cierra: dejarlas abiertas volvía lenta la app
   s.lienzoPista = cv.captureStream(30).getVideoTracks()[0];
   const stream = new MediaStream([s.lienzoPista, ...a.dest.stream.getAudioTracks()]);
@@ -817,7 +873,10 @@ async function empezar(){
   ocultarFin();
   if (s.hasVideo){
     if (A.intro){ vid.pause(); s.solo = true; }           // empiezas tú en pantalla completa
-    else { s.solo = false; reproducir(); }                // sin introducción: el video arranca de una vez
+    else {                                                // sin introducción: el video arranca de una vez
+      s.solo = false;
+      reproducir().then(ok => { if (!ok) toast('El celular no dejó arrancar el video. Toca ▶ para intentarlo otra vez.', 5000); });
+    }
   }
   $('grabar').classList.add('on'); $('grabar').setAttribute('aria-label', 'Terminar grabación');
   $('rec').hidden = false; $('estudio').classList.add('grabando');
@@ -953,18 +1012,25 @@ const Almacen = {
 
 /* ---------------- Descargar el video desde un link ---------------- */
 // TikTok: tikwm entrega el video original sin marca de agua.
-// Instagram y Facebook (y TikTok si tikwm falla): servidores públicos de cobalt, uno tras otro.
-const COBALT = ['https://cobaltapi.cjs.nz/', 'https://rue-cobalt.xenon.zone/'];
+// YouTube, Instagram y Facebook (y TikTok si tikwm falla): servidor público de cobalt.
+// Esos servidores fallan a ratos con el mismo link que al segundo sí funciona: por eso se reintenta solo.
+const COBALT = ['https://rue-cobalt.xenon.zone/'];
+const INTENTOS = 5;
 const SITIOS = [
   { nombre: 'TikTok', re: /(^|\.)tiktok\.com$/ },
   { nombre: 'Instagram', re: /(^|\.)instagram\.com$/ },
   { nombre: 'Facebook', re: /(^|\.)(facebook\.com|fb\.watch|fb\.com)$/ },
+  { nombre: 'YouTube', re: /(^|\.)(youtube\.com|youtu\.be)$/ },
 ];
 function sitioDe(texto){
   const m = (texto || '').match(/https?:\/\/[^\s"'<>]+/i);   // sirve aunque peguen el texto completo de "compartir"
   if (!m) return null;
-  try { const u = new URL(m[0]); const sitio = SITIOS.find(x => x.re.test(u.hostname.toLowerCase())); return sitio ? { url: u.href, sitio: sitio.nombre } : null; }
-  catch (e){ return null; }
+  try {
+    const u = new URL(m[0]), sitio = SITIOS.find(x => x.re.test(u.hostname.toLowerCase()));
+    if (!sitio) return null;
+    if (sitio.nombre === 'YouTube') ['list', 'index', 'pp', 'si', 't'].forEach(k => u.searchParams.delete(k));   // solo ese video, no la lista
+    return { url: u.href, sitio: sitio.nombre };
+  } catch (e){ return null; }
 }
 function enlaceEstado(txt, error){ const e = $('enlaceEstado'); e.hidden = !txt; e.textContent = txt || ''; e.classList.toggle('err', !!error); }
 function progreso(f){
@@ -972,10 +1038,15 @@ function progreso(f){
   p.classList.toggle('indef', f === -1);
   $('progresoBarra').style.width = f > 0 ? Math.round(f * 100) + '%' : '0';
 }
-const conTiempo = (ms) => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
-async function porTikwm(url){
-  const r = await fetch('https://www.tikwm.com/api/', { method: 'POST', body: new URLSearchParams({ url, hd: '1' }), signal: conTiempo(20000) });
-  const j = await r.json();
+// Pide una respuesta JSON con tiempo límite; se corta también si cancelas la descarga
+async function pedirJson(url, op, ms, senal){
+  const c = new AbortController(), cortar = () => c.abort();
+  const reloj = setTimeout(cortar, ms); senal.addEventListener('abort', cortar);
+  try { const r = await fetch(url, { ...op, signal: c.signal }); return await r.json(); }
+  finally { clearTimeout(reloj); senal.removeEventListener('abort', cortar); }
+}
+async function porTikwm(url, senal){
+  const j = await pedirJson('https://www.tikwm.com/api/', { method: 'POST', body: new URLSearchParams({ url, hd: '1' }) }, 20000, senal);
   if (j.code !== 0 || !j.data) throw new Error(j.msg || 'tikwm');
   if (j.data.images && j.data.images.length && !j.data.duration) throw new Error('fotos');
   // "play" y "hdplay" son sin marca de agua ("wmplay" es con marca). "play" pesa menos: baja rápido y el celular lo mueve fluido
@@ -983,87 +1054,133 @@ async function porTikwm(url){
   if (!v) throw new Error('sin video');
   return v.startsWith('http') ? v : 'https://www.tikwm.com' + v;
 }
-async function porCobalt(url){
+async function porCobalt(d, intento, senal){
+  const api = COBALT[intento % COBALT.length];
+  const j = await pedirJson(api, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    // Primero a través del servidor: el archivo directo de Facebook e Instagram casi siempre lo bloquea el navegador (CORS)
+    body: JSON.stringify({ url: d.url, videoQuality: d.sitio === 'YouTube' ? '720' : '1080', downloadMode: 'auto', alwaysProxy: d.sitio === 'TikTok' || intento % 2 === 0 }) }, 25000, senal);
+  if ((j.status === 'tunnel' || j.status === 'redirect') && j.url) return j.url;
+  if (j.status === 'picker'){
+    const v = (j.picker || []).find(x => x.type === 'video');
+    if (v) return v.url;
+    throw new Error('fotos');
+  }
+  throw new Error((j.error && j.error.code) || j.status || 'cobalt');
+}
+// Baja el archivo mostrando cuánto falta. Si pasan 25 segundos sin recibir nada, se da por trabada y se reintenta
+async function bajar(url, senal){
+  const c = new AbortController(), cortar = () => c.abort();
+  let reloj = setTimeout(cortar, 40000); senal.addEventListener('abort', cortar);
+  const sigueVivo = () => { clearTimeout(reloj); reloj = setTimeout(cortar, 25000); };
+  try {
+    const r = await fetch(url, { signal: c.signal });
+    if (!r.ok) throw new Error('http ' + r.status);
+    const tipo = r.headers.get('content-type') || '';
+    if (/json|html|text/.test(tipo)) throw new Error('archivo raro');
+    const partes = []; let llevo = 0;
+    if (!r.body || !r.body.getReader){ clearTimeout(reloj); reloj = setTimeout(cortar, 180000); progreso(-1); partes.push(await r.blob()); llevo = partes[0].size; }
+    else {
+      const total = +r.headers.get('content-length') || 0, lector = r.body.getReader();
+      progreso(total ? 0.001 : -1);
+      for (;;){
+        sigueVivo();
+        const { done, value } = await lector.read();
+        if (done) break;
+        partes.push(value); llevo += value.length;
+        if (total) progreso(Math.min(1, llevo / total));
+        enlaceEstado(`Descargando… ${(llevo / 1048576).toFixed(1)} MB`);
+      }
+      if (total && llevo < total) throw new Error('incompleto');
+    }
+    if (llevo < 20000) throw new Error('vacio');
+    const blob = new Blob(partes, { type: tipo.startsWith('video/') ? tipo : 'video/mp4' });
+    // A veces mandan solo la portada (una foto) con nombre de video: se mira el comienzo del archivo
+    const b = new Uint8Array(await blob.slice(0, 12).arrayBuffer());
+    const esMp4 = String.fromCharCode(...b.slice(4, 8)) === 'ftyp', esWebm = b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3;
+    if (!esMp4 && !esWebm) throw new Error('content.solo_portada');
+    return blob;
+  } finally { clearTimeout(reloj); senal.removeEventListener('abort', cortar); }
+}
+// Errores que no cambian por más que se insista
+const SIN_REMEDIO = /^fotos$|video\.(private|age|region|live|unavailable)|post\.(private|age|unavailable)|link\.(invalid|unsupported)|service\.unsupported|too_long/i;
+let bajada = null;   // la descarga en curso (se puede cancelar con la X o con "volver")
+function cancelarDescarga(){
+  if (!bajada) return;
+  bajada.abort(); bajada = null;
+  progreso(null); enlaceEstado(''); $('descargar').disabled = false;
+}
+async function conseguirVideo(d, yo){
   let ultimo = null;
-  for (const api of COBALT){
+  for (let i = 0; i < INTENTOS; i++){
+    if (i){
+      enlaceEstado(`${d.sitio} no respondió. Reintentando (${i + 1} de ${INTENTOS})…`); progreso(-1);
+      await espera(/rate/.test(ultimo.message) ? 6000 : 1200 * i);
+      if (yo.signal.aborted) throw ultimo;
+    }
     try {
-      const r = await fetch(api, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, videoQuality: '1080', downloadMode: 'auto' }), signal: conTiempo(25000) });
-      const j = await r.json();
-      if (j.status === 'tunnel' || j.status === 'redirect') return j.url;
-      if (j.status === 'picker'){ const v = (j.picker || []).find(x => x.type === 'video'); if (v) return v.url; }
-      ultimo = (j.error && j.error.code) || j.status;
-    } catch (e){ ultimo = e.name === 'AbortError' ? 'tiempo' : String(e); }
+      const fuente = d.sitio === 'TikTok' && i % 2 === 0 ? await porTikwm(d.url, yo.signal) : await porCobalt(d, i, yo.signal);
+      enlaceEstado('Descargando…');
+      return await bajar(fuente, yo.signal);
+    } catch (e){
+      ultimo = e;
+      if (yo.signal.aborted || SIN_REMEDIO.test(e.message || '')) throw e;
+    }
   }
-  throw new Error(ultimo || 'cobalt');
+  throw ultimo;
 }
-// Baja el archivo mostrando cuánto falta
-async function bajar(url){
-  const r = await fetch(url);
-  if (!r.ok) throw new Error('http ' + r.status);
-  const total = +r.headers.get('content-length') || 0;
-  if (!r.body || !r.body.getReader){ progreso(-1); return await r.blob(); }
-  const lector = r.body.getReader(), partes = []; let llevo = 0;
-  progreso(total ? 0.001 : -1);
-  for (;;){
-    const { done, value } = await lector.read();
-    if (done) break;
-    partes.push(value); llevo += value.length;
-    if (total) progreso(llevo / total); else enlaceEstado(`Descargando… ${(llevo / 1048576).toFixed(1)} MB`);
-  }
-  return new Blob(partes, { type: r.headers.get('content-type') || 'video/mp4' });
-}
-let descargando = false;
 async function descargarLink(){
-  if (descargando) return;
+  if (bajada) return;
   const d = sitioDe($('link').value);
-  if (!d){ enlaceEstado('Pega un link de TikTok, Instagram o Facebook.', true); $('link').focus(); return; }
-  descargando = true; $('descargar').disabled = true;
+  if (!d){ enlaceEstado('Pega un link de TikTok, Instagram, Facebook o YouTube.', true); $('link').focus(); return; }
+  const yo = bajada = new AbortController(); $('descargar').disabled = true;
   try {
     enlaceEstado(`Buscando el video de ${d.sitio}…`); progreso(-1);
-    let fuente = null;
-    if (d.sitio === 'TikTok'){ try { fuente = await porTikwm(d.url); } catch (e){ if (e.message === 'fotos') throw e; } }
-    if (!fuente) fuente = await porCobalt(d.url);
-    enlaceEstado('Descargando…');
-    const blob = await bajar(fuente);
-    if (blob.size < 20000 || /json|html|text/.test(blob.type)) throw new Error('archivo raro');
+    const blob = await conseguirVideo(d, yo);
+    if (bajada !== yo) return;   // la cancelaron mientras bajaba
     progreso(1); enlaceEstado('¡Listo! Abriendo la cámara…');
-    if (!descargando) return;   // tocaron "volver" mientras bajaba
     cargarVideo(blob);
-    try { localStorage.setItem('ultimo-link', d.url); } catch (e){}
-    setTimeout(() => { progreso(null); enlaceEstado(''); }, 600);
-    $('link').value = '';
+    setTimeout(() => { if (!bajada){ progreso(null); enlaceEstado(''); } }, 600);
+    $('link').value = ''; pintarX();
     await entrarEstudio();
     toast('Video listo. Toca el botón rojo para grabar o ▶ para verlo.', 3000);
   } catch (e){
+    if (bajada !== yo) return;
     progreso(null);
-    const m = e.message || '';
-    enlaceEstado(m === 'fotos' ? 'Ese TikTok es de fotos, no de video.'
-      : /private|login|content|empty|unavailable/i.test(m) ? `No se pudo bajar: el video puede ser privado o ${d.sitio} lo está bloqueando. Prueba con otro link o descárgalo y elígelo de tu galería.`
-      : `No se pudo descargar de ${d.sitio} ahora. Revisa tu internet y vuelve a intentar, o descárgalo y elígelo de tu galería.`, true);
-  } finally { descargando = false; $('descargar').disabled = false; }
+    const m = e.message || '', galeria = 'Toca la X para probar otro link, o descárgalo y elígelo de tu galería.';
+    enlaceEstado(m === 'fotos' ? 'Ese link es de fotos, no de video.'
+      : !navigator.onLine ? 'No hay internet. Conéctate y vuelve a tocar Descargar.'
+      : /private|\.age|region|unavailable/i.test(m) ? `Ese video es privado, restringido o ya no existe. ${galeria}`
+      : /live/i.test(m) ? 'Ese video es una transmisión en vivo y no se puede descargar.'
+      : /invalid|unsupported/i.test(m) ? 'Ese link no es de un video. Abre el video, toca Compartir y luego Copiar enlace.'
+      : /login|content|empty/i.test(m) ? `${d.sitio} no entregó el video después de ${INTENTOS} intentos: puede ser privado o estar bloqueado por ahora. ${galeria}`
+      : /rate/i.test(m) ? 'El servidor de descargas está muy ocupado. Espera un minuto y vuelve a tocar Descargar.'
+      : `No se pudo descargar de ${d.sitio} después de ${INTENTOS} intentos. ${galeria}`, true);
+  } finally { if (bajada === yo){ bajada = null; $('descargar').disabled = false; } }
 }
+// La X borra el link (y cancela la descarga si iba en camino) para poner otro
+function pintarX(){ $('borrarLink').hidden = !$('link').value; }
+$('borrarLink').onclick = () => { cancelarDescarga(); $('link').value = ''; pintarX(); enlaceEstado(''); $('link').focus(); };
 $('descargar').onclick = descargarLink;
 $('link').addEventListener('keydown', e => { if (e.key === 'Enter') descargarLink(); });
-$('link').addEventListener('input', () => enlaceEstado(''));
+$('link').addEventListener('input', () => { cancelarDescarga(); enlaceEstado(''); pintarX(); });
 // Pegar: un toque pega el link y empieza a descargar de una vez (sin tener que tocar "Descargar")
 function usarTexto(t){
   t = (t || '').trim();
   if (!t){ enlaceEstado('No hay ningún link copiado. Copia el link del video y vuelve a tocar Pegar.', true); return; }
   const d = sitioDe(t);
-  $('link').value = d ? d.url : t;
+  $('link').value = d ? d.url : t; pintarX();
   if (d) descargarLink();
-  else enlaceEstado('Eso no parece un link de TikTok, Instagram o Facebook.', true);
+  else enlaceEstado('Eso no parece un link de TikTok, Instagram, Facebook o YouTube.', true);
 }
 $('pegar').onclick = async () => {
-  if (descargando) return;
+  if (bajada) return;
   if (!navigator.clipboard || !navigator.clipboard.readText){ $('link').focus(); toast('Mantén el dedo en el cuadro y elige Pegar.', 2200); return; }
   try { usarTexto(await navigator.clipboard.readText()); }
   catch (e){ $('link').focus(); toast('Mantén el dedo en el cuadro y elige Pegar.', 2200); }
 };
 // Si pegan el link a mano en el cuadro, también empieza solo
-$('link').addEventListener('paste', () => setTimeout(() => { if (sitioDe($('link').value) && !descargando) descargarLink(); }, 50));
-// Android: "Compartir → Reacciones" desde TikTok, Instagram o Facebook abre la app con el link y descarga solo
+$('link').addEventListener('paste', () => setTimeout(() => { if (sitioDe($('link').value) && !bajada) descargarLink(); }, 50));
+// Android: "Compartir → Reacciones" desde TikTok, Instagram, Facebook o YouTube abre la app con el link y descarga solo
 (() => {
   const q = new URLSearchParams(location.search);
   const t = [q.get('url'), q.get('text'), q.get('title')].filter(Boolean).join(' ');
@@ -1071,7 +1188,7 @@ $('link').addEventListener('paste', () => setTimeout(() => { if (sitioDe($('link
   history.replaceState(null, '', location.pathname);
   if (sitioDe(t)){ mostrar('enlace'); setTimeout(() => usarTexto(t), 300); }
 })();
-$('enlaceVolver').onclick = () => { descargando = false; progreso(null); mostrar('inicio'); };
+$('enlaceVolver').onclick = () => { cancelarDescarga(); progreso(null); mostrar('inicio'); };
 $('archivoInicio').onchange = async e => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
@@ -1088,8 +1205,7 @@ async function cargarLista(){
   ul.innerHTML = '';
   try { tomas = await Almacen.listar(); } catch (e){ tomas = []; }
   $('vacio').hidden = tomas.length > 0;
-  $('borrarTodas').hidden = tomas.length === 0;
-  borrarTodasListo(false);
+  pintarEliminar();
   for (const t of tomas){
     const li = document.createElement('li');
     const v = document.createElement('video');
@@ -1101,22 +1217,23 @@ async function cargarLista(){
     ul.append(li);
   }
 }
-// "Borrar todas": el primer toque pide confirmar; el segundo borra (como Empezar de nuevo)
-let borrarTodasT = null;
-function borrarTodasListo(si){
-  clearTimeout(borrarTodasT);
-  $('borrarTodas').classList.toggle('confirmar', si);
-  $('borrarTodasTxt').textContent = si ? `¿Borrar ${tomas.length === 1 ? 'la grabación' : 'las ' + tomas.length}? Toca otra vez` : 'Borrar todas';
-  if (si) borrarTodasT = setTimeout(() => borrarTodasListo(false), 3500);
-}
+// "Eliminar todo": grabaciones, videos editados, sus subtítulos, el video que comentaste y los links. No toca tus ajustes,
+// tu logo ni tus fondos. Lo que guardaste en la galería está fuera de la app: ninguna página web puede borrarlo.
+function pintarEliminar(){ $('borrarTodas').hidden = !tomas.length && !s.vidBlob && !$('link').value; }
 $('borrarTodas').onclick = async () => {
-  if (!$('borrarTodas').classList.contains('confirmar')){ borrarTodasListo(true); return; }
-  borrarTodasListo(false);
   const n = tomas.length;
-  try { await Almacen.borrarTodas(); } catch (e){ toast('No se pudieron borrar. Intenta otra vez.'); return; }
+  const que = n ? `${n === 1 ? 'la grabación' : `las ${n} grabaciones`} y el video original` : 'el video original';
+  if (!confirm(`¿Eliminar de la app ${que}? No se puede deshacer.\n\nLo que ya guardaste en tu galería no se borra. Si te falta guardar alguna, toca Cancelar.`)) return;
+  cancelarDescarga(); quitarVideo();
+  $('link').value = ''; pintarX();
+  const v = $('visorVideo'); v.pause(); v.removeAttribute('src'); v.load();
+  try { await Almacen.borrarTodas(); } catch (e){ toast('No se pudo eliminar todo. Intenta otra vez.'); await cargarLista(); return; }
+  try { localStorage.removeItem('ultimo-link'); } catch (e){}
+  // Links recibidos con "Compartir → Reacciones" que quedaron en la copia sin internet
+  try { for (const k of await caches.keys()){ const c = await caches.open(k); for (const q of await c.keys()) if (new URL(q.url).origin === location.origin && /[?&](url|text|title)=/.test(q.url)) await c.delete(q); } } catch (e){}
   ultimaToma = null; actual = null;
   await cargarLista();
-  toast(n === 1 ? 'Grabación borrada. La app quedó limpia.' : `${n} grabaciones borradas. La app quedó limpia.`, 2400);
+  toast('Todo eliminado. La app quedó limpia.', 2600);
 };
 function abrirVisor(t){
   actual = t;

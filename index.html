@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Instrument+Serif:ital@0;1&family=IBM+Plex+Mono:wght@500&display=swap">
-<link rel="stylesheet" href="estilos.css?v=7">
+<link rel="stylesheet" href="estilos.css?v=9">
 </head>
 <body>
 
@@ -74,7 +74,7 @@
   <section class="tomas">
     <div class="tomas-cab">
       <h2>Tus grabaciones</h2>
-      <button id="borrarTodas" class="borrar-todas" hidden><svg><use href="#i-basura"/></svg><span id="borrarTodasTxt">Borrar todas</span></button>
+      <button id="borrarTodas" class="borrar-todas" hidden><svg><use href="#i-basura"/></svg><span>Eliminar todo</span></button>
     </div>
     <p id="vacio" class="vacio">Aún no tienes grabaciones. Toca <b>Nueva reacción</b> para empezar.</p>
     <ul id="lista"></ul>
@@ -87,11 +87,11 @@
   <details class="guia">
     <summary>Cómo se usa</summary>
     <ol>
-      <li>Toca <b>Nueva reacción</b> y pega el link del video de TikTok, Instagram o Facebook (o elígelo de tu galería).</li>
+      <li>Toca <b>Nueva reacción</b> y pega el link del video de TikTok, Instagram, Facebook o YouTube (o elígelo de tu galería).</li>
       <li>Permite la cámara y el micrófono.</li>
       <li>Toca el botón rojo para grabar. Si tienes la <b>Intro</b> activada, empiezas tú en pantalla completa para presentarte.</li>
       <li>Toca <b>▶</b>: el video aparece arriba y tú abajo. Tócalo otra vez para pausar y opinar.</li>
-      <li>Con los dedos mueves y haces zoom en cada parte. Arrastra la línea blanca para cambiar el tamaño. Doble toque restablece.</li>
+      <li>Con los dedos mueves el video y tu cámara para cualquier lado (izquierda, derecha, arriba y abajo) y haces zoom. Arrastra la línea blanca para cambiar el tamaño. Doble toque restablece.</li>
       <li>Toca el botón rojo para terminar. La grabación queda aquí; ábrela para guardarla en Fotos o compartirla.</li>
       <li>Toca <b>Editar</b> para cortarla, recortar el marco, ponerle texto, velocidad o filtro. Los <b>subtítulos</b> se crean solos desde el principio y puedes corregir cualquier palabra.</li>
     </ol>
@@ -109,9 +109,10 @@
   <div class="enlace-cuerpo">
     <div class="tarjeta-enlace">
       <label for="link" class="et-enlace"><svg><use href="#i-enlace"/></svg> Pega el link del video</label>
-      <p class="nota">TikTok, Instagram o Facebook. Toca <b>Pegar</b> y se descarga solo, sin marca de agua.</p>
+      <p class="nota">TikTok, Instagram, Facebook o YouTube. Toca <b>Pegar</b> y se descarga solo, sin marca de agua.</p>
       <div class="fila-link">
-        <input id="link" class="texto" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.tiktok.com/…">
+        <div class="caja-link"><input id="link" class="texto" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://www.tiktok.com/…">
+          <button id="borrarLink" class="x-link" aria-label="Borrar el link" hidden><svg><use href="#i-x"/></svg></button></div>
         <button id="pegar" class="btn-pegar">Pegar</button>
       </div>
       <button id="descargar" class="btn-grande"><svg><use href="#i-enlace"/></svg> Descargar y empezar</button>
@@ -457,8 +458,8 @@
 
 <div id="toast" class="toast" hidden></div>
 
-<script src="app.js?v=7"></script>
-<script src="recorte.js?v=7"></script>
-<script src="editor.js?v=7"></script>
+<script src="app.js?v=9"></script>
+<script src="recorte.js?v=9"></script>
+<script src="editor.js?v=9"></script>
 </body>
 </html>

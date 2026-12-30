@@ -1,10 +1,10 @@
 // Guarda la app en el teléfono para que abra sin internet.
 // Al cambiar cualquier archivo, sube el número de VERSION para que los teléfonos tomen la nueva.
-const VERSION = 'reacciones-v10';
+const VERSION = 'reacciones-v12';
 const LETRAS = 'reacciones-letras';
 const MODELOS = 'reacciones-modelos';   // recorte de silueta (MediaPipe) y Whisper, se guardan la primera vez
 const WHISPER = 'transformers-cache';   // el modelo de subtítulos (lo guarda la librería misma)
-const ARCHIVOS = ['./', 'index.html', 'app.js?v=7', 'recorte.js?v=7', 'editor.js?v=7', 'subtitulos-worker.js?v=7', 'estilos.css?v=7', 'manifest.webmanifest',
+const ARCHIVOS = ['./', 'index.html', 'app.js?v=9', 'recorte.js?v=9', 'editor.js?v=9', 'subtitulos-worker.js?v=9', 'estilos.css?v=9', 'manifest.webmanifest',
   'iconos/icono-180.png', 'iconos/icono-192.png', 'iconos/icono-512.png'];
 
 self.addEventListener('install', e => {
@@ -34,6 +34,7 @@ self.addEventListener('fetch', e => {
   // si no hay internet, usa la copia guardada
   const fresca = e.request.mode === 'navigate' ? new Request(e.request.url, { cache: 'no-cache' }) : new Request(e.request, { cache: 'no-cache' });
   e.respondWith(fetch(fresca).then(r => {
+    if (url.search && e.request.mode === 'navigate') return r;   // links compartidos: no se guardan
     const copia = r.clone(); caches.open(VERSION).then(c => c.put(e.request, copia)); return r;
   }).catch(() => caches.match(e.request, { ignoreSearch: true })));
 });

@@ -34,10 +34,11 @@ Mientras ajustas, la vista previa se achica encima de la hoja para que veas el r
 - **Guardar** crea un video nuevo en "Tus grabaciones" con todo puesto; el original no se toca.
 
 Además:
-- **Borrar todas** (arriba de "Tus grabaciones") deja la app limpia; pide un segundo toque para confirmar.
-- **Pegar** pega el link y empieza a descargar de una vez. En Android también se puede usar **Compartir → Reacciones** desde TikTok, Instagram o Facebook.
+- **Eliminar todo** (arriba de "Tus grabaciones") borra de la app las grabaciones, los videos editados, los subtítulos, el video original y los links. No borra lo que ya guardaste en la galería (una página web no tiene permiso para eso).
+- La **X** del cuadro del link lo borra y cancela la descarga. Si un servidor falla, la app reintenta sola hasta 5 veces.
+- **Pegar** pega el link y empieza a descargar de una vez. En Android también se puede usar **Compartir → Reacciones** desde TikTok, Instagram, Facebook o YouTube.
 - Si el celular traba el video o la cámara (al bloquear la pantalla, una llamada, salir de la app), la app los recupera sola. Al terminar el video o una toma, ▶ empieza otra vez desde el principio.
-- Con los dedos mueves y haces zoom en cada parte. Arrastrando la línea blanca cambias el tamaño. Con doble toque se restablece.
+- Con los dedos mueves el video y tu cámara para cualquier lado y haces zoom. Lo que quede vacío se rellena con el mismo video borroso. Arrastrando la línea blanca cambias el tamaño. Con doble toque se restablece.
 - Las grabaciones quedan guardadas en el celular. Con **Guardar / Compartir** las guardas en Fotos o las mandas a TikTok, Instagram o WhatsApp.
 - La pantalla no se apaga mientras estás en el estudio.
 - Después de abrirla una vez, funciona **sin internet** (el recorte de silueta y los subtítulos necesitan internet la primera vez o mientras los usas).
